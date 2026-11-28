@@ -216,14 +216,14 @@ window.App.StockStrategy = (function () {
         '<div class="card">' +
           '<div style="font-size:0.86rem;font-weight:700;">Was ist dir wichtig?</div>' +
           '<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:6px;">' +
-            [['sharpe', 'Ausgewogen', 'Rendite je Schwankung'], ['calmar', 'Sicherheit', 'kleine Rückgänge'], ['total', 'Max. Rendite', 'egal wie wild']].map(function (o) {
-              return '<button class="chip-btn ' + (prof === o[0] ? 'active' : '') + '" data-bt-prof="' + o[0] + '" style="flex-direction:column;height:auto;padding:8px 4px;justify-content:center;line-height:1.2;">' +
-                '<span style="font-weight:700;">' + o[1] + '</span><span style="font-size:0.64rem;opacity:0.8;">' + o[2] + '</span></button>';
+            [['sharpe', 'Ausgewogen', 'Rendite & Risiko'], ['calmar', 'Sicherheit', 'kleine Verluste'], ['total', 'Max. Rendite', 'egal wie wild']].map(function (o) {
+              return '<button class="chip-btn ' + (prof === o[0] ? 'active' : '') + '" data-bt-prof="' + o[0] + '" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;height:auto;min-height:52px;min-width:0;padding:8px 4px;border-radius:14px;white-space:normal;text-align:center;line-height:1.2;">' +
+                '<span style="font-weight:700;font-size:0.8rem;">' + o[1] + '</span><span style="font-size:0.64rem;opacity:0.8;">' + o[2] + '</span></button>';
             }).join('') + '</div>' +
           '<div style="font-size:0.86rem;font-weight:700;margin-top:12px;">Schutz durch Stopps?</div>' +
           '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px;">' +
-            '<button class="chip-btn" data-bt-stopchip="none" style="justify-content:center;">Nein</button>' +
-            '<button class="chip-btn" data-bt-stopchip="trail" style="justify-content:center;">Ja, Trailing-Stop 15 %</button></div>' +
+            '<button class="chip-btn" data-bt-stopchip="none" style="justify-content:center;min-width:0;border-radius:14px;white-space:normal;">Nein</button>' +
+            '<button class="chip-btn" data-bt-stopchip="trail" style="justify-content:center;min-width:0;border-radius:14px;white-space:normal;text-align:center;">Ja, Stopp bei −15 %</button></div>' +
           '<button class="chip-btn active" id="bt-auto-btn" style="width:100%;height:46px;justify-content:center;font-weight:800;margin-top:14px;">🔎 Beste Strategie finden</button>' +
           '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.4;margin-top:6px;text-align:center;">Testet 13 Strategien und das Ensemble rollierend, nur mit Jahren, die die Suche nie gesehen hat. Dauert auf dem Handy etwa 30–90 Sekunden.</div>' +
         '</div>' +
@@ -566,11 +566,12 @@ window.App.StockStrategy = (function () {
         good + ' von ' + vals.length + ' Feldern sind grün.' +
         (Object.keys(fixed).length ? ' Weitere Parameter fest: ' + def.params.slice(2).map(function (d) { return esc(d.label) + ' ' + fixed[d.key]; }).join(', ') + '.' : '') + '</div>' +
       '<div class="horizontal-scroll-row" style="margin-bottom:8px;gap:6px;">' + chip('excess', 'Rendite vs. B&amp;H (Pkt.)') + chip('sharpe', 'Sharpe') + '</div>' +
-      '<div class="table-responsive-wrapper"><table style="border-collapse:separate;border-spacing:2px;font-size:0.66rem;">' +
-      '<thead><tr><th style="text-align:left;color:var(--text-dim);font-weight:600;padding:2px 4px;white-space:nowrap;">' + esc(def.params[1].label) + ' ↓ / ' + esc(def.params[0].label) + ' →</th>' +
+      '<div style="font-size:0.7rem;color:var(--text-dim);margin-bottom:4px;">Spalten → ' + esc(def.params[0].label) + ' · Zeilen ↓ ' + esc(def.params[1].label) + '</div>' +
+      '<div class="table-responsive-wrapper"><table style="width:100%;border-collapse:separate;border-spacing:2px;font-size:0.66rem;table-layout:fixed;">' +
+      '<thead><tr><th style="width:38px;"></th>' +
         xs.map(function (x) { return '<th style="padding:2px 4px;color:var(--text-dim);">' + x + '</th>'; }).join('') + '</tr></thead><tbody>' +
       ys.map(function (y) {
-        return '<tr><th style="text-align:right;padding:2px 6px;color:var(--text-dim);">' + y + '</th>' + xs.map(function (x) {
+        return '<tr><th style="text-align:right;padding:2px 4px;color:var(--text-dim);width:38px;">' + y + '</th>' + xs.map(function (x) {
           var r = cell[x + '|' + y];
           var isCur = cur[kx] === x && cur[ky] === y;
           if (!r) return '<td style="min-width:34px;height:26px;background:var(--bg-tertiary);opacity:0.4;"></td>';
