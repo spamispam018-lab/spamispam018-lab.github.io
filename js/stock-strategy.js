@@ -33,7 +33,7 @@ window.App.StockStrategy = (function () {
 
   var state = { type: 'sma_cross', params: {}, period: 'MAX', view: 'ALL', fee: 0.1, helpOpen: false, bestWin: '30p', collapsed: { search: false, best: false, wf: false },
     risk: { stop: 0, trail: 0, target: 0, market: 'none', volTarget: 0 }, heat: 'excess',
-    objective: 'sharpe', ddCap: 20, wfMode: 'single', tab: 'auto' };
+    objective: 'sharpe', ddCap: 20, wfMode: 'single', tab: 'auto', wfTrain: 'auto', wfTest: 'auto' };
 
   // Markt-Filter: Index-ETFs aus den App-Daten
   var MARKETS = [
@@ -200,6 +200,15 @@ window.App.StockStrategy = (function () {
                   .map(function (o) { return '<option value="' + o[0] + '"' + (state.objective === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
               '<input id="bt-ddcap" class="search-input" type="number" min="5" max="80" step="1" inputmode="decimal" value="' + state.ddCap + '" title="Größter erlaubter Drawdown in %" style="width:80px;padding-left:10px;' + (state.objective === 'ddcap' ? '' : 'display:none;') + '"></div>' +
             '<div id="bt-ddcap-note" style="font-size:0.7rem;color:var(--text-dim);margin-top:4px;' + (state.objective === 'ddcap' ? '' : 'display:none;') + '">Feld rechts: größter erlaubter Rückgang in %.</div></div>' +
+          '<div><div style="font-size:0.72rem;color:var(--text-dim);margin-bottom:4px;">Walk-Forward: Training</div>' +
+            '<div class="horizontal-scroll-row" style="margin-bottom:0;padding-bottom:0;">' +
+              [['auto', 'Auto'], [0.5, '6 Mon.'], [1, '1 J.'], [2, '2 J.'], [3, '3 J.'], [5, '5 J.']].map(function (o) {
+                return '<button class="chip-btn ' + (String(state.wfTrain) === String(o[0]) ? 'active' : '') + '" data-bt-wftrain="' + o[0] + '" style="flex-shrink:0;">' + o[1] + '</button>'; }).join('') + '</div>' +
+            '<div style="font-size:0.72rem;color:var(--text-dim);margin:6px 0 4px;">Walk-Forward: Testfenster</div>' +
+            '<div class="horizontal-scroll-row" style="margin-bottom:0;padding-bottom:0;">' +
+              [['auto', 'Auto'], [0.25, 'Quartal'], [0.5, 'Halbjahr'], [1, 'Jahr']].map(function (o) {
+                return '<button class="chip-btn ' + (String(state.wfTest) === String(o[0]) ? 'active' : '') + '" data-bt-wftest="' + o[0] + '" style="flex-shrink:0;">' + o[1] + '</button>'; }).join('') + '</div>' +
+            '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.4;margin-top:4px;">Auto passt sich der Datenlänge an: Bei kurzen Zeiträumen (z. B. 2 Jahre) wird kürzer trainiert und quartalsweise getestet, damit mindestens 4 Testfenster entstehen.</div></div>' +
           '<div style="border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;">' +
             '<div style="font-size:0.78rem;font-weight:700;">Risikoregeln &amp; Markt-Filter <span id="bt-risk-sum" style="font-weight:400;color:var(--text-dim);"></span></div>' +
             '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.4;margin:4px 0 8px;">Gelten für alle Strategien. 0 = aus. Ausgeführt am nächsten Schlusskurs; nach einem Stopp erst bei neuem Kaufsignal wieder einsteigen.</div>' +
@@ -225,7 +234,7 @@ window.App.StockStrategy = (function () {
             '<button class="chip-btn" data-bt-stopchip="none" style="justify-content:center;min-width:0;border-radius:14px;white-space:normal;">Nein</button>' +
             '<button class="chip-btn" data-bt-stopchip="trail" style="justify-content:center;min-width:0;border-radius:14px;white-space:normal;text-align:center;">Ja, Stopp bei −15 %</button></div>' +
           '<button class="chip-btn active" id="bt-auto-btn" style="width:100%;height:46px;justify-content:center;font-weight:800;margin-top:14px;">🔎 Beste Strategie finden</button>' +
-          '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.4;margin-top:6px;text-align:center;">Testet 13 Strategien und das Ensemble rollierend, nur mit Jahren, die die Suche nie gesehen hat. Dauert auf dem Handy etwa 30–90 Sekunden.</div>' +
+          '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.4;margin-top:6px;text-align:center;">Testet 13 Strategien und das Ensemble rollierend, nur mit Zeiträumen, die die Suche nie gesehen hat. Dauert auf dem Handy etwa 30–90 Sekunden.</div>' +
         '</div>' +
         '<div id="bt-auto"></div>' +
       '</div>' +
@@ -301,8 +310,11 @@ window.App.StockStrategy = (function () {
       var per = PERIODS.filter(function (p) { return p.key === state.period; })[0];
       var t = riskText();
       var objL = (q.OBJECTIVES[state.objective] || {}).label + (state.objective === 'ddcap' ? ' ≤ ' + state.ddCap + ' %' : '');
+      var wwin = q.wfWindows(q.sliceYears(full, per ? per.years : null), state.wfTrain, state.wfTest);
       container.querySelector('#bt-set-sum').textContent = (q.periodsPerYear(full) >= 200 ? 'Tageskurse' : 'Wochenkurse') + ' · ' + (per ? per.label : '') +
-        ' · Kosten ' + F().number(state.fee, 2) + ' % · ' + (t || 'ohne Stopps') + ' · Ziel: ' + objL;
+        ' · Kosten ' + F().number(state.fee, 2) + ' % · ' + (t || 'ohne Stopps') + ' · Ziel: ' + objL + ' · Walk-Forward: ' + wwin.label;
+      container.querySelectorAll('[data-bt-wftrain]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-bt-wftrain') === String(state.wfTrain)); });
+      container.querySelectorAll('[data-bt-wftest]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-bt-wftest') === String(state.wfTest)); });
       container.querySelector('#bt-risk-sum').textContent = t ? '· ' + t : '(aus)';
       var pf = profileOf();
       container.querySelectorAll('[data-bt-prof]').forEach(function (b) { b.classList.toggle('active', b.getAttribute('data-bt-prof') === pf); });
@@ -381,6 +393,12 @@ window.App.StockStrategy = (function () {
     });
     container.querySelector('#bt-market').onchange = function (e) { state.risk.market = e.target.value; updSettings(); };
     container.querySelector('#bt-obj').onchange = function (e) { state.objective = e.target.value; updSettings(); };
+    container.querySelectorAll('[data-bt-wftrain]').forEach(function (b) {
+      b.onclick = function () { var v = b.getAttribute('data-bt-wftrain'); state.wfTrain = v === 'auto' ? 'auto' : Number(v); updSettings(); };
+    });
+    container.querySelectorAll('[data-bt-wftest]').forEach(function (b) {
+      b.onclick = function () { var v = b.getAttribute('data-bt-wftest'); state.wfTest = v === 'auto' ? 'auto' : Number(v); updSettings(); };
+    });
     container.querySelector('#bt-ddcap').oninput = function (e) {
       var v = Number(String(e.target.value).replace(',', '.'));
       state.ddCap = isFinite(v) && v > 0 ? Math.min(v, 95) : 20;
@@ -594,14 +612,15 @@ window.App.StockStrategy = (function () {
     var ens = state.wfMode === 'ensemble';
     if (state.type === 'buyhold' && !ens) state.wfMode = 'ensemble', ens = true;   // Buy & Hold hat keine Parameter
     state.collapsed.wf = false;
-    state.wfTrain = state.wfTrain || 3;
+    state.wfTrain = state.wfTrain || 'auto';
     box.innerHTML = '<div class="state-box"><div class="spinner"></div><p id="bt-wf-prog">' + (ens ? 'Ensemble: teste alle Strategien je Fenster… (kann 10–30 Sekunden dauern)' : 'Rollierender Test läuft…') + '</p></div>';
     var per = PERIODS.filter(function (p) { return p.key === state.period; })[0];
     var hist = q.sliceYears(full, per.years);
     optsFor(hist).then(function (opts) {
       var prog = function (i, n) { var el = box.querySelector('#bt-wf-prog'); if (el) el.textContent = 'Ensemble: Fenster ' + i + ' von ' + n + ' berechnet…'; };
-      var job = ens ? q.walkForwardEnsemble(hist, state.fee / 100, opts, state.wfTrain, 1, prog)
-        : new Promise(function (resolve) { setTimeout(function () { resolve(q.walkForward(hist, state.type, state.fee / 100, opts, state.wfTrain, 1)); }, 30); });
+      var win = q.wfWindows(hist, state.wfTrain, state.wfTest);
+      var job = ens ? q.walkForwardEnsemble(hist, state.fee / 100, opts, win.train, win.test, prog)
+        : new Promise(function (resolve) { setTimeout(function () { resolve(q.walkForward(hist, state.type, state.fee / 100, opts, win.train, win.test)); }, 30); });
       job.then(function (res) {
         if (!document.body.contains(box)) return;
         var shortLabel = function (m) { return (q.STRATEGIES[m.type] || {}).label || m.type; };
@@ -610,7 +629,8 @@ window.App.StockStrategy = (function () {
           '<button class="chip-btn ' + (!ens ? 'active' : '') + '" data-bt-wfm="single" style="' + seg + '">Einzelne Strategie</button>' +
           '<button class="chip-btn ' + (ens ? 'active' : '') + '" data-bt-wfm="ensemble" style="' + seg + '">Ensemble (Top 3)</button></div>';
         var trainChips = modeChips + '<div class="horizontal-scroll-row" style="margin-bottom:10px;gap:6px;"><span style="font-size:0.72rem;color:var(--text-dim);align-self:center;white-space:nowrap;">Training:</span>' +
-          [2, 3, 5].map(function (y) { return '<button class="chip-btn ' + (state.wfTrain === y ? 'active' : '') + '" data-bt-wft="' + y + '" style="flex-shrink:0;">' + y + ' Jahre</button>'; }).join('') + '</div>';
+          [['auto', 'Auto'], [0.5, '6 Mon.'], [1, '1 J.'], [2, '2 J.'], [3, '3 J.'], [5, '5 J.']].map(function (o) { return '<button class="chip-btn ' + (String(state.wfTrain) === String(o[0]) ? 'active' : '') + '" data-bt-wft="' + o[0] + '" style="flex-shrink:0;">' + o[1] + '</button>'; }).join('') + '</div>' +
+          '<div style="font-size:0.7rem;color:var(--text-dim);margin:-4px 0 10px;">Fenster: ' + esc(win.label) + '</div>';
         var objLabel = (q.OBJECTIVES[state.objective] || {}).label + (state.objective === 'ddcap' ? ' (max. −' + state.ddCap + ' %)' : '');
         var head = '<div class="card"><div class="card-header-dotted"><span class="card-title">Walk-Forward-Test</span><span class="period-tag">' + esc(ens ? 'Ensemble' : def.label) + ' · ' + esc(per.label) + '</span></div>' + trainChips;
         if (res.error) {
@@ -620,12 +640,12 @@ window.App.StockStrategy = (function () {
           var html = head +
             '<div style="padding:10px 12px;background:var(--bg-tertiary);border-radius:var(--radius-sm);font-size:0.8rem;line-height:1.5;margin-bottom:12px;">' +
               (ens
-                ? 'Jedes Jahr wurden für <strong>alle Strategien</strong> die besten Parameter mit den <strong>' + res.trainYears + ' Jahren davor</strong> gesucht (nach ' + esc(objLabel) + '). Die 3 besten haben im folgenden Jahr gemeinsam gehandelt: investiert, wenn mindestens 2 von 3 ein Kaufsignal haben. '
-                : 'Jedes Jahr wurden die Parameter nur mit den <strong>' + res.trainYears + ' Jahren davor</strong> gesucht (nach ' + esc(objLabel) + ') und dann im folgenden Jahr gehandelt. ') +
+                ? 'In jedem Testfenster (' + esc(win.testLabel) + ') wurden für <strong>alle Strategien</strong> die besten Parameter <strong>im Zeitraum davor (' + esc(win.trainLabel) + ')</strong> gesucht (nach ' + esc(objLabel) + '). Die 3 besten haben im Fenster gemeinsam gehandelt: investiert, wenn mindestens 2 von 3 ein Kaufsignal haben. '
+                : 'In jedem Testfenster (' + esc(win.testLabel) + ') wurden die Parameter nur <strong>im Zeitraum davor (' + esc(win.trainLabel) + ')</strong> gesucht (nach ' + esc(objLabel) + ') und dann im Fenster gehandelt. ') +
               'So entsteht ein Ergebnis ohne Blick in die Zukunft. ' +
-              'Über alle ' + res.windows.length + ' Testjahre: Strategie <strong style="color:' + tone(s.totalReturn) + ';">' + pct(s.totalReturn, 1, true) + '</strong> (' + pct(s.cagr, 1, true) + ' p. a., Max. DD ' + pct(s.maxDD, 1) + ', Sharpe ' + num(s.sharpe, 2) + '), ' +
+              'Über alle ' + res.windows.length + ' Testfenster: Strategie <strong style="color:' + tone(s.totalReturn) + ';">' + pct(s.totalReturn, 1, true) + '</strong> (' + pct(s.cagr, 1, true) + ' p. a., Max. DD ' + pct(s.maxDD, 1) + ', Sharpe ' + num(s.sharpe, 2) + '), ' +
               'Buy &amp; Hold <strong style="color:' + tone(b.totalReturn) + ';">' + pct(b.totalReturn, 1, true) + '</strong> (' + pct(b.cagr, 1, true) + ' p. a., Max. DD ' + pct(b.maxDD, 1) + ', Sharpe ' + num(b.sharpe, 2) + '). ' +
-              'Besser als Buy &amp; Hold in <strong>' + res.beatWindows + ' von ' + res.windows.length + '</strong> Jahren.' +
+              'Besser als Buy &amp; Hold in <strong>' + res.beatWindows + ' von ' + res.windows.length + '</strong> Fenstern.' +
               '<div style="margin-top:6px;font-weight:700;color:' + (diff >= 0 ? 'var(--bullish)' : (s.sharpe > b.sharpe ? '#f59e0b' : 'var(--bearish)')) + ';">' +
                 (diff >= 0 ? 'Die Regel hat sich auch ohne Rückschau-Optimierung behauptet.'
                   : (s.sharpe > b.sharpe && s.maxDD > b.maxDD
@@ -634,7 +654,7 @@ window.App.StockStrategy = (function () {
             '</div>' +
             '<div style="height:200px;position:relative;"><canvas id="bt-wf-chart" class="chart-canvas" style="height:100%;"></canvas></div>' +
             '<div class="legend-row"><div class="legend-item"><span class="legend-dot" style="background:#818cf8;"></span><span>Walk-Forward</span></div><div class="legend-item"><span class="legend-dot" style="background:#94a3b8;"></span><span>Buy &amp; Hold</span></div></div>' +
-            '<div class="table-responsive-wrapper" style="margin-top:10px;"><table class="data-table compact"><thead><tr><th>Testjahr</th><th>Parameter</th><th style="text-align:right;">Strategie</th><th style="text-align:right;">B&amp;H</th></tr></thead><tbody>' +
+            '<div class="table-responsive-wrapper" style="margin-top:10px;"><table class="data-table compact"><thead><tr><th>Testfenster</th><th>Parameter</th><th style="text-align:right;">Strategie</th><th style="text-align:right;">B&amp;H</th></tr></thead><tbody>' +
             res.windows.map(function (w) {
               var my = function (d) { return d.slice(5, 7) + '/' + d.slice(2, 4); };
               return '<tr><td style="white-space:nowrap;">' + my(w.testFrom) + '–' + my(w.testTo) +
@@ -660,7 +680,7 @@ window.App.StockStrategy = (function () {
         }
         makeCollapsible(box, 'wf');
         box.querySelectorAll('[data-bt-wft]').forEach(function (b) {
-          b.onclick = function () { state.wfTrain = Number(b.getAttribute('data-bt-wft')); walkForward(container, ticker, full); };
+          b.onclick = function () { var v = b.getAttribute('data-bt-wft'); state.wfTrain = v === 'auto' ? 'auto' : Number(v); if (container.__updSettings) container.__updSettings(); walkForward(container, ticker, full); };
         });
         box.querySelectorAll('[data-bt-wfm]').forEach(function (b) {
           b.onclick = function () { state.wfMode = b.getAttribute('data-bt-wfm'); walkForward(container, ticker, full); };
@@ -1186,12 +1206,12 @@ window.App.StockStrategy = (function () {
     var box = container.querySelector('#bt-auto');
     var per = PERIODS.filter(function (p) { return p.key === state.period; })[0];
     var hist = q.sliceYears(full, per.years);
-    var train = state.wfTrain || 3;
-    box.innerHTML = '<div class="card"><div class="state-box"><div class="spinner"></div><p id="bt-auto-prog">Starte…</p></div></div>';
+    var win = q.wfWindows(hist, state.wfTrain, state.wfTest);
+    box.innerHTML = '<div class="card"><div class="state-box"><div class="spinner"></div><p id="bt-auto-prog">Starte… (' + esc(win.label) + ')</p></div></div>';
     if (box.scrollIntoView) box.scrollIntoView({ behavior: 'smooth', block: 'start' });
     optsFor(hist).then(function (opts) {
       var prog = function (i, n, lbl) { var el = box.querySelector('#bt-auto-prog'); if (el) el.textContent = 'Teste ' + lbl + ' (' + i + ' von ' + n + ')…'; };
-      return S().autoFind(hist, state.fee / 100, opts, train, prog).then(function (res) { return { res: res, opts: opts }; });
+      return S().autoFind(hist, state.fee / 100, opts, win.train, prog, win.test).then(function (res) { return { res: res, opts: opts }; });
     }).then(function (o) {
       if (!document.body.contains(box)) return;
       var res = o.res, opts = o.opts;
@@ -1203,7 +1223,7 @@ window.App.StockStrategy = (function () {
         var rob = r.type === 'ensemble' ? (r.windows ? r.beat / r.windows * 100 : null) : robustShare(hist, r.type, opts);
         return makeChecks({
           wf: r.beatsBH ? 'ok' : (r.sharpe > res.bh.sharpe && r.maxDD > res.bh.maxDD ? 'warn' : 'bad'),
-          robust: rob, robustLabel: r.type === 'ensemble' ? 'Jahre vorn' : 'Robust',
+          robust: rob, robustLabel: r.type === 'ensemble' ? 'Fenster vorn' : 'Robust',
           zufall: bs ? bs.beatProb : null, trades: r.trades
         });
       };
@@ -1225,7 +1245,7 @@ window.App.StockStrategy = (function () {
         S().save(ticker, Object.assign(pick, {
           risk: Object.assign({}, state.risk), fee: state.fee, objective: state.objective, source: 'automatisch',
           metrics: metricsOf(r), checks: checks || checksOf(r),
-          test: { total: r.total, bh: res.bh.total, maxDD: r.maxDD, sharpe: r.sharpe, note: 'Walk-Forward ' + res.windows + ' Jahre' }
+          test: { total: r.total, bh: res.bh.total, maxDD: r.maxDD, sharpe: r.sharpe, note: 'Walk-Forward ' + res.windows + ' Fenster à ' + win.testLabel }
         }));
         renderSaved(container, ticker, full);
         UIx().toast('Strategie für ' + ticker + ' gespeichert');
@@ -1236,26 +1256,26 @@ window.App.StockStrategy = (function () {
       var row = function (r, i) {
         var isBh = r.type === 'buyhold';
         return '<tr' + (isBh ? ' style="background:var(--bg-tertiary);"' : '') + '><td>' + (isBh ? '' : (i + 1) + '. ') + '<b>' + esc(r.label) + '</b>' +
-          (isBh ? '' : '<div style="font-size:0.66rem;color:var(--text-dim);">' + (r.beatsBH ? '<span style="color:var(--bullish);">✓ WF</span> · ' : '') + r.beat + '/' + r.windows + ' Jahre vorn · ' + r.trades + ' Trades</div>') + '</td>' +
+          (isBh ? '' : '<div style="font-size:0.66rem;color:var(--text-dim);">' + (r.beatsBH ? '<span style="color:var(--bullish);">✓ WF</span> · ' : '') + r.beat + '/' + r.windows + ' Fenster vorn · ' + r.trades + ' Trades</div>') + '</td>' +
           '<td style="text-align:right;color:' + tone(r.cagr) + ';font-weight:700;">' + pct(r.cagr, 1, true) + '</td>' +
           '<td style="text-align:right;">' + pct(r.maxDD, 0) + '</td>' +
           '<td style="text-align:right;">' + num(r.sharpe, 2) + '</td>' +
           '<td style="text-align:right;">' + (isBh ? '' : '<button class="chip-btn" data-auto-save="' + r.type + '" style="padding:3px 9px;font-size:0.7rem;">💾</button>') + '</td></tr>';
       };
       var html = '<div class="card" style="border:2px solid ' + LV[bestChecks.verdict.lv].c + ';">' +
-          '<div style="font-size:0.72rem;color:var(--text-dim);">Ergebnis · ' + res.windows + ' Testjahre ohne Rückschau · Ziel: ' + esc(objLabel) + '</div>' +
+          '<div style="font-size:0.72rem;color:var(--text-dim);">Ergebnis · ' + res.windows + ' Testfenster à ' + esc(win.testLabel) + ' ohne Rückschau · Ziel: ' + esc(objLabel) + '</div>' +
           '<div style="font-size:1rem;font-weight:800;margin-top:4px;">' + (best.beatsBH ? '🏆 ' : '') + esc(best.label) + '</div>' +
           '<div style="font-size:0.78rem;color:var(--text-muted);line-height:1.45;margin-top:4px;">' +
             (best.beatsBH ? 'Beste Strategie, die den Walk-Forward-Test besteht – sie schlägt Buy &amp; Hold auch ohne Rückschau.' + (res.rows.filter(function (x) { return x.beatsBH; }).length > 1 ? ' ' + res.rows.filter(function (x) { return x.beatsBH; }).length + ' Strategien haben bestanden.' : '') : 'Beste Strategie, aber keine schlägt Buy &amp; Hold – für ' + esc(ticker) + ' ist Buy &amp; Hold hier die bessere Wahl.') + '</div>' +
           '<div style="margin-top:10px;padding:8px 10px;border:1px dashed var(--border);border-radius:var(--radius-sm);font-size:0.76rem;line-height:1.5;">' +
             '<div style="font-weight:700;">Einstellung ab heute</div>' + pickText(bestPick) +
-            '<div style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;">Robust gewählt: Mitte der besten Fläche der letzten ' + res.trainYears + ' Jahre – genau so wurde auch im Walk-Forward jedes Jahr ausgewählt.' +
-            (best.stability ? ' Im Test wurde ' + (best.type === 'ensemble' ? 'dieselbe Kombination' : 'dieselbe Einstellung') + ' in ' + best.stability.count + ' von ' + best.stability.of + ' Jahren gewählt' + (best.stability.share >= 40 ? ' (stabil).' : ' (wechselt oft – mit Vorsicht).') : '') + '</div></div>' +
+            '<div style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;">Robust gewählt: Mitte der besten Fläche im jüngsten Trainingszeitraum (' + esc(win.trainLabel) + ') – genau so wurde auch im Walk-Forward in jedem Fenster ausgewählt.' +
+            (best.stability ? ' Im Test wurde ' + (best.type === 'ensemble' ? 'dieselbe Kombination' : 'dieselbe Einstellung') + ' in ' + best.stability.count + ' von ' + best.stability.of + ' Fenstern gewählt' + (best.stability.share >= 40 ? ' (stabil).' : ' (wechselt oft – mit Vorsicht).') : '') + '</div></div>' +
           metricsRow(metricsOf(best)) + checksHtml(bestChecks) +
           '<div style="display:flex;gap:8px;margin-top:12px;">' +
             '<button class="chip-btn active" id="bt-auto-save-best" style="flex:1;justify-content:center;height:40px;font-weight:700;">💾 Speichern</button>' +
             (best.type !== 'ensemble' ? '<button class="chip-btn" id="bt-auto-view" style="flex:1;justify-content:center;height:40px;">Im Backtest ansehen</button>' : '') + '</div>' +
-          '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.45;margin-top:8px;">Beim Speichern werden die Parameter mit den letzten ' + res.trainYears + ' Jahren neu bestimmt – so, wie die Regel ab heute handeln würde. Keine Anlageberatung.</div>' +
+          '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.45;margin-top:8px;">Beim Speichern werden die Parameter mit dem jüngsten Trainingszeitraum (' + esc(win.trainLabel) + ') neu bestimmt – so, wie die Regel ab heute handeln würde. Keine Anlageberatung.</div>' +
         '</div>' +
         '<details class="card" style="padding:12px 14px;"><summary style="font-size:0.82rem;font-weight:700;cursor:pointer;">Alle Ergebnisse (' + (res.rows.length + 1) + ')</summary>' +
           '<div class="table-responsive-wrapper" style="margin-top:8px;"><table class="data-table compact"><thead><tr><th>Strategie</th><th style="text-align:right;">p. a.</th><th style="text-align:right;">Max. DD</th><th style="text-align:right;">Sharpe</th><th></th></tr></thead><tbody>' +

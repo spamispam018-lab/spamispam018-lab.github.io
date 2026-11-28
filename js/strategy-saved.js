@@ -208,7 +208,8 @@ window.App.SavedStrategy = (function () {
    * Testet jede Strategie und das Ensemble im Walk-Forward-Test (gleiche Fenster) und sortiert nach dem
    * Optimierungsziel – bewertet werden nur die Testjahre, die die Suche nie gesehen hat.
    */
-  function autoFind(hist, fee, opts, trainYears, onProgress) {
+  function autoFind(hist, fee, opts, trainYears, onProgress, testYears) {
+    testYears = testYears || 1;
     var q = Q();
     var types = Object.keys(q.STRATEGIES).filter(function (t) { return t !== 'buyhold'; });
     var rows = [], bh = null, i = 0, total = types.length + 1;
@@ -216,7 +217,7 @@ window.App.SavedStrategy = (function () {
       (function step() {
         if (i < types.length) {
           var t = types[i++];
-          var wf = q.walkForward(hist, t, fee, opts, trainYears, 1);
+          var wf = q.walkForward(hist, t, fee, opts, trainYears, testYears);
           if (!wf.error) {
             rows.push(rowFromWF(t, q.STRATEGIES[t].label, wf));
             if (!bh) bh = wf;
@@ -226,7 +227,7 @@ window.App.SavedStrategy = (function () {
           return;
         }
         if (onProgress) onProgress(i, total, 'Ensemble (Top 3)');
-        q.walkForwardEnsemble(hist, fee, opts, trainYears, 1).then(function (ens) {
+        q.walkForwardEnsemble(hist, fee, opts, trainYears, testYears).then(function (ens) {
           if (!ens.error) rows.push(rowFromWF('ensemble', 'Ensemble (Top 3)', ens));
           if (!rows.length) { resolve({ error: (bh && bh.error) || 'Zu wenig Kursdaten für den Walk-Forward-Test.' }); return; }
           var bhRow = {
@@ -236,7 +237,7 @@ window.App.SavedStrategy = (function () {
           var obj = opts && opts.objective;
           rows.sort(function (a, b) { return q.objScore(b, obj) - q.objScore(a, obj); });
           rows.forEach(function (r) { r.beatsBH = q.objScore(r, obj) > q.objScore(bhRow, obj); });
-          resolve({ rows: rows, bh: bhRow, trainYears: trainYears, from: bh.windows[0].testFrom, to: bh.windows[bh.windows.length - 1].testTo, windows: bh.windows.length });
+          resolve({ rows: rows, bh: bhRow, trainYears: trainYears, testYears: testYears, from: bh.windows[0].testFrom, to: bh.windows[bh.windows.length - 1].testTo, windows: bh.windows.length });
         });
       })();
     });

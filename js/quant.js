@@ -840,6 +840,35 @@ window.App.Quant = (function () {
   }
 
   /* ---------- Walk-Forward-Test ---------- */
+  /** Datum + Jahre; Bruchteile als ganze Monate (0,25 = 3 Monate). */
+  function addYearsFrac(d, y) {
+    var x = new Date(d + 'T00:00:00Z');
+    x.setUTCMonth(x.getUTCMonth() + Math.round(y * 12));
+    return x.toISOString().slice(0, 10);
+  }
+  function spanLabel(y) {
+    var m = Math.round(y * 12);
+    return m % 12 === 0 ? (m / 12) + (m === 12 ? ' Jahr' : ' Jahre') : m + ' Monate';
+  }
+  function wfNeedText(t, x) {
+    return 'Zu wenig Daten: Für ' + spanLabel(t) + ' Training plus ' + spanLabel(x) + ' Test werden mindestens ' + spanLabel(t + x) + ' Kurse gebraucht.';
+  }
+  /**
+   * Fenster für den Walk-Forward passend zur Datenlänge: train/test = 'auto' oder Jahre (Bruchteile erlaubt).
+   * Auto: genug Daten -> 3 Jahre Training, 1 Jahr Test; sonst kürzer (bis 6 Monate Training, Quartale als Test),
+   * sodass mindestens 4 Testfenster entstehen.
+   */
+  function wfWindows(hist, train, test) {
+    var S = spanYears(hist);
+    var t = train === 'auto' || !train ? 3 : Number(train);
+    var x = test === 'auto' || !test ? null : Number(test);
+    if (x == null) x = S >= t + 4 ? 1 : S >= t + 2 ? 0.5 : 0.25;
+    if (train === 'auto' || !train) {
+      while (t > 0.5 && (S - t) / x < 4) t = t > 1 ? t - 1 : 0.5;
+    }
+    return { train: t, test: x, label: spanLabel(t) + ' Training · ' + spanLabel(x) + ' Test', trainLabel: spanLabel(t), testLabel: spanLabel(x) };
+  }
+
   /** Anteil investierter Zeit (inkl. Positionsgröße) ab Index off, in Prozent. */
   function invShare(size, off) {
     var seg = (size || []).slice(off + 1);
@@ -854,10 +883,10 @@ window.App.Quant = (function () {
   function walkForward(hist, type, fee, opts, trainYears, testYears) {
     trainYears = trainYears || 3; testYears = testYears || 1;
     var n = hist.length;
-    if (spanYears(hist) < trainYears + testYears) return { error: 'Zu wenig Daten: Für ' + trainYears + ' Jahre Training plus ' + testYears + ' Jahr Test werden mindestens ' + (trainYears + testYears) + ' Jahre Kurse gebraucht.' };
+    if (spanYears(hist) + 0.02 < trainYears + testYears) return { error: wfNeedText(trainYears, testYears) };
     var dates = hist.map(function (h) { return h.date; });
     var ppy = periodsPerYear(hist);
-    var addYears = function (d, y) { var x = new Date(d + 'T00:00:00'); x.setFullYear(x.getFullYear() + y); return x.toISOString().slice(0, 10); };
+    var addYears = addYearsFrac;
     var idxOf = function (d) { var k = 0; while (k < n && dates[k] < d) k++; return k; };
     var windows = [], stratR = [], bhR = [], segDates = [];
     var start = dates[0];
@@ -913,10 +942,10 @@ window.App.Quant = (function () {
   function walkForwardEnsemble(hist, fee, opts, trainYears, testYears, onProgress) {
     trainYears = trainYears || 3; testYears = testYears || 1;
     var n = hist.length;
-    if (spanYears(hist) < trainYears + testYears) return Promise.resolve({ error: 'Zu wenig Daten: Für ' + trainYears + ' Jahre Training plus ' + testYears + ' Jahr Test werden mindestens ' + (trainYears + testYears) + ' Jahre Kurse gebraucht.' });
+    if (spanYears(hist) + 0.02 < trainYears + testYears) return Promise.resolve({ error: wfNeedText(trainYears, testYears) });
     var dates = hist.map(function (h) { return h.date; });
     var ppy = periodsPerYear(hist);
-    var addYears = function (d, y) { var x = new Date(d + 'T00:00:00'); x.setFullYear(x.getFullYear() + y); return x.toISOString().slice(0, 10); };
+    var addYears = addYearsFrac;
     var idxOf = function (d) { var k = 0; while (k < n && dates[k] < d) k++; return k; };
     var sub = function (arr, a, b) { return arr ? arr.slice(a, b) : null; };
     // Fenster vorab bestimmen
@@ -1259,7 +1288,7 @@ window.App.Quant = (function () {
     sma: sma, ema: ema, rsi: rsi, validateParams: validateParams,
     STRATEGIES: STRATEGIES, defaultParams: defaultParams, computeSignals: computeSignals, backtest: backtest,
     regimeSeries: regimeSeries, walkForward: walkForward, walkForwardEnsemble: walkForwardEnsemble, bootstrap: bootstrap,
-    OBJECTIVES: OBJECTIVES, objScore: objScore, pickBest: pickBest, pickRobust: pickRobust,
+    OBJECTIVES: OBJECTIVES, objScore: objScore, pickBest: pickBest, pickRobust: pickRobust, wfWindows: wfWindows, spanLabel: spanLabel,
     PARAM_GRIDS: PARAM_GRIDS, gridCombos: gridCombos, searchParams: searchParams, findBest: findBest, findBestRecent: findBestRecent, indicatorSeries: indicatorSeries,
     loadHistory: loadHistory, loadHistoryFor: loadHistoryFor, preferDaily: wantsDaily, setPreferDaily: setPreferDaily
   };
