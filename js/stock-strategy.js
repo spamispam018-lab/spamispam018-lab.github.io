@@ -1211,8 +1211,17 @@ window.App.StockStrategy = (function () {
 
       var best = res.rows[0];
       var bestChecks = checksOf(best);
-      var saveRow = function (r, checks) {
-        var pick = S().currentPick(hist, r.type, state.fee / 100, opts, res.trainYears);
+      var bestPick = S().currentPick(hist, best.type, state.fee / 100, opts, res.trainYears);
+      var pickText = function (pk) {
+        if (pk.kind === 'ensemble') return pk.members.map(function (m) {
+          var d = q.STRATEGIES[m.type];
+          return '<div>• ' + esc(d.label) + ' <span style="color:var(--text-dim);">(' + esc(d.params.map(function (x) { return x.label + ' ' + String(m.params[x.key]).replace('.', ','); }).join(', ')) + ')</span></div>';
+        }).join('');
+        var d2 = q.STRATEGIES[pk.type];
+        return esc(d2.params.map(function (x) { return x.label + ' ' + String(pk.params[x.key]).replace('.', ','); }).join(' · ') || 'keine Parameter');
+      };
+      var saveRow = function (r, checks, given) {
+        var pick = given || S().currentPick(hist, r.type, state.fee / 100, opts, res.trainYears);
         S().save(ticker, Object.assign(pick, {
           risk: Object.assign({}, state.risk), fee: state.fee, objective: state.objective, source: 'automatisch',
           metrics: metricsOf(r), checks: checks || checksOf(r),
@@ -1227,7 +1236,7 @@ window.App.StockStrategy = (function () {
       var row = function (r, i) {
         var isBh = r.type === 'buyhold';
         return '<tr' + (isBh ? ' style="background:var(--bg-tertiary);"' : '') + '><td>' + (isBh ? '' : (i + 1) + '. ') + '<b>' + esc(r.label) + '</b>' +
-          (isBh ? '' : '<div style="font-size:0.66rem;color:var(--text-dim);">' + r.beat + '/' + r.windows + ' Jahre vorn · ' + r.trades + ' Trades</div>') + '</td>' +
+          (isBh ? '' : '<div style="font-size:0.66rem;color:var(--text-dim);">' + (r.beatsBH ? '<span style="color:var(--bullish);">✓ WF</span> · ' : '') + r.beat + '/' + r.windows + ' Jahre vorn · ' + r.trades + ' Trades</div>') + '</td>' +
           '<td style="text-align:right;color:' + tone(r.cagr) + ';font-weight:700;">' + pct(r.cagr, 1, true) + '</td>' +
           '<td style="text-align:right;">' + pct(r.maxDD, 0) + '</td>' +
           '<td style="text-align:right;">' + num(r.sharpe, 2) + '</td>' +
@@ -1237,7 +1246,11 @@ window.App.StockStrategy = (function () {
           '<div style="font-size:0.72rem;color:var(--text-dim);">Ergebnis · ' + res.windows + ' Testjahre ohne Rückschau · Ziel: ' + esc(objLabel) + '</div>' +
           '<div style="font-size:1rem;font-weight:800;margin-top:4px;">' + (best.beatsBH ? '🏆 ' : '') + esc(best.label) + '</div>' +
           '<div style="font-size:0.78rem;color:var(--text-muted);line-height:1.45;margin-top:4px;">' +
-            (best.beatsBH ? 'Schneidet von allen Strategien am besten ab und schlägt Buy &amp; Hold.' : 'Beste Strategie, aber keine schlägt Buy &amp; Hold – für ' + esc(ticker) + ' ist Buy &amp; Hold hier die bessere Wahl.') + '</div>' +
+            (best.beatsBH ? 'Beste Strategie, die den Walk-Forward-Test besteht – sie schlägt Buy &amp; Hold auch ohne Rückschau.' + (res.rows.filter(function (x) { return x.beatsBH; }).length > 1 ? ' ' + res.rows.filter(function (x) { return x.beatsBH; }).length + ' Strategien haben bestanden.' : '') : 'Beste Strategie, aber keine schlägt Buy &amp; Hold – für ' + esc(ticker) + ' ist Buy &amp; Hold hier die bessere Wahl.') + '</div>' +
+          '<div style="margin-top:10px;padding:8px 10px;border:1px dashed var(--border);border-radius:var(--radius-sm);font-size:0.76rem;line-height:1.5;">' +
+            '<div style="font-weight:700;">Einstellung ab heute</div>' + pickText(bestPick) +
+            '<div style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;">Robust gewählt: Mitte der besten Fläche der letzten ' + res.trainYears + ' Jahre – genau so wurde auch im Walk-Forward jedes Jahr ausgewählt.' +
+            (best.stability ? ' Im Test wurde ' + (best.type === 'ensemble' ? 'dieselbe Kombination' : 'dieselbe Einstellung') + ' in ' + best.stability.count + ' von ' + best.stability.of + ' Jahren gewählt' + (best.stability.share >= 40 ? ' (stabil).' : ' (wechselt oft – mit Vorsicht).') : '') + '</div></div>' +
           metricsRow(metricsOf(best)) + checksHtml(bestChecks) +
           '<div style="display:flex;gap:8px;margin-top:12px;">' +
             '<button class="chip-btn active" id="bt-auto-save-best" style="flex:1;justify-content:center;height:40px;font-weight:700;">💾 Speichern</button>' +
@@ -1249,10 +1262,10 @@ window.App.StockStrategy = (function () {
             row(res.bh) + res.rows.map(row).join('') + '</tbody></table></div>' +
           '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:6px;">Zeitraum ' + f.date(res.from) + ' – ' + f.date(res.to) + (riskText(opts) ? ' · ' + riskText(opts) : '') + '</div></details>';
       box.innerHTML = html;
-      box.querySelector('#bt-auto-save-best').onclick = function (e) { e.target.textContent = '…'; setTimeout(function () { saveRow(best, bestChecks); }, 20); };
+      box.querySelector('#bt-auto-save-best').onclick = function (e) { e.target.textContent = '…'; setTimeout(function () { saveRow(best, bestChecks, bestPick); }, 20); };
       var view = box.querySelector('#bt-auto-view');
       if (view) view.onclick = function () {
-        var pick = S().currentPick(hist, best.type, state.fee / 100, opts, res.trainYears);
+        var pick = bestPick;
         state.type = best.type;
         Object.keys(pick.params).forEach(function (k) { state.params[best.type + '.' + k] = pick.params[k]; });
         state.tab = 'manual';

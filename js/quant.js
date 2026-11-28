@@ -671,6 +671,32 @@ window.App.Quant = (function () {
     return cands.slice().sort(function (a, b) { return objScore(b, obj) - objScore(a, obj); })[0];
   }
 
+  /**
+   * Robuste Auswahl: Statt des einzelnen Spitzenwerts die Kombination, deren Nachbarschaft im
+   * Parameter-Raster (jeder Parameter höchstens eine Rasterstufe entfernt) im Schnitt am besten ist –
+   * also die Mitte einer "grünen Fläche". Das wählt seltener Zufallstreffer.
+   */
+  function pickRobust(rows, type, obj) {
+    var grid = PARAM_GRIDS[type];
+    if (!grid || rows.length < 4) return pickBest(rows, obj);
+    var keys = Object.keys(grid);
+    var idx = function (r) { return keys.map(function (k) { return grid[k].indexOf(r.params[k]); }); };
+    var withIdx = rows.map(function (r) { return { r: r, i: idx(r), sc: objScore(r, obj) }; });
+    var cands = withIdx.filter(function (x) { return x.r.trades >= 3; });
+    if (!cands.length) cands = withIdx;
+    var best = null, bestS = -Infinity;
+    cands.forEach(function (c) {
+      var sum = 0, cnt = 0;
+      withIdx.forEach(function (o) {
+        for (var k = 0; k < keys.length; k++) if (c.i[k] < 0 || o.i[k] < 0 || Math.abs(c.i[k] - o.i[k]) > 1) return;
+        sum += o.sc; cnt++;
+      });
+      var sm = cnt ? sum / cnt : c.sc;
+      if (sm > bestS || (sm === bestS && best && c.sc > best.sc)) { bestS = sm; best = c; }
+    });
+    return best ? best.r : pickBest(rows, obj);
+  }
+
   /* ---------- Parameter-Suche ---------- */
   var PARAM_GRIDS = {
     sma_cross: { fast: [10, 20, 30, 40, 50, 60, 80, 100], slow: [50, 80, 100, 120, 150, 200, 250, 300] },
@@ -843,7 +869,7 @@ window.App.Quant = (function () {
       var train = hist.slice(a, b + 1);
       var o1 = opts && opts.regime ? Object.assign({}, opts, { regime: sub(opts.regime, a, b + 1) }) : opts;
       var sr = searchParams(train, type, fee, o1);
-      var best = pickBest(sr.rows, opts && opts.objective);
+      var best = pickRobust(sr.rows, type, opts && opts.objective);
       var params = best ? best.params : defaultParams(type);
       // Mit Vorlauf (Trainingsdaten) rechnen, damit Indikatoren zu Testbeginn schon gültig sind
       var o2 = opts && opts.regime ? Object.assign({}, opts, { regime: sub(opts.regime, a, c) }) : opts;
@@ -914,7 +940,7 @@ window.App.Quant = (function () {
       var o1 = opts && opts.regime ? Object.assign({}, opts, { regime: sub(opts.regime, a, b + 1) }) : opts;
       var ranked = [];
       types.forEach(function (type) {
-        var best = pickBest(searchParams(train, type, fee, o1).rows, obj);
+        var best = pickRobust(searchParams(train, type, fee, o1).rows, type, obj);
         if (best) ranked.push({ type: type, params: best.params, score: objScore(best, obj) });
       });
       ranked.sort(function (x, y) { return y.score - x.score; });
@@ -1233,7 +1259,7 @@ window.App.Quant = (function () {
     sma: sma, ema: ema, rsi: rsi, validateParams: validateParams,
     STRATEGIES: STRATEGIES, defaultParams: defaultParams, computeSignals: computeSignals, backtest: backtest,
     regimeSeries: regimeSeries, walkForward: walkForward, walkForwardEnsemble: walkForwardEnsemble, bootstrap: bootstrap,
-    OBJECTIVES: OBJECTIVES, objScore: objScore, pickBest: pickBest,
+    OBJECTIVES: OBJECTIVES, objScore: objScore, pickBest: pickBest, pickRobust: pickRobust,
     PARAM_GRIDS: PARAM_GRIDS, gridCombos: gridCombos, searchParams: searchParams, findBest: findBest, findBestRecent: findBestRecent, indicatorSeries: indicatorSeries,
     loadHistory: loadHistory, loadHistoryFor: loadHistoryFor, preferDaily: wantsDaily, setPreferDaily: setPreferDaily
   };

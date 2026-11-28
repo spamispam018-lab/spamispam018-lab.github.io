@@ -189,8 +189,19 @@ window.App.SavedStrategy = (function () {
       type: type, label: label, wf: wf,
       total: wf.stats.totalReturn, cagr: wf.stats.cagr, maxDD: wf.stats.maxDD, sharpe: wf.stats.sharpe,
       sortino: wf.stats.sortino, calmar: wf.stats.calmar, trades: trades,
-      beat: wf.beatWindows, windows: wf.windows.length
+      beat: wf.beatWindows, windows: wf.windows.length, stability: stability(wf)
     };
+  }
+
+  /** Wie oft wurde im Walk-Forward dieselbe Einstellung gewählt? (Ensemble: dieselben Strategien) */
+  function stability(wf) {
+    var cnt = {}, n = (wf.windows || []).length;
+    (wf.windows || []).forEach(function (w) {
+      var key = w.members ? w.members.map(function (m) { return m.type; }).sort().join('+') : JSON.stringify(w.params);
+      cnt[key] = (cnt[key] || 0) + 1;
+    });
+    var top = Object.keys(cnt).sort(function (a, b) { return cnt[b] - cnt[a]; })[0];
+    return n ? { share: cnt[top] / n * 100, count: cnt[top], of: n } : null;
   }
 
   /**
@@ -242,13 +253,13 @@ window.App.SavedStrategy = (function () {
     if (opts && opts.regime) o = Object.assign({}, opts, { regime: opts.regime.slice(opts.regime.length - train.length) });
     var obj = opts && opts.objective;
     if (type !== 'ensemble') {
-      var best = q.pickBest(q.searchParams(train, type, fee, o).rows, obj);
+      var best = q.pickRobust(q.searchParams(train, type, fee, o).rows, type, obj);
       return { kind: 'single', type: type, params: best ? best.params : q.defaultParams(type) };
     }
     var ranked = [];
     Object.keys(q.STRATEGIES).forEach(function (t) {
       if (t === 'buyhold') return;
-      var b = q.pickBest(q.searchParams(train, t, fee, o).rows, obj);
+      var b = q.pickRobust(q.searchParams(train, t, fee, o).rows, t, obj);
       if (b) ranked.push({ type: t, params: b.params, score: q.objScore(b, obj) });
     });
     ranked.sort(function (a, b) { return b.score - a.score; });
