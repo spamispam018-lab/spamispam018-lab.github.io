@@ -408,8 +408,10 @@ window.App.StockStrategy = (function () {
     return '';
   }
   function proBtn(id, title, sub) {
-    return '<button class="chip-btn" id="' + id + '" style="height:auto;padding:9px 12px;justify-content:space-between;text-align:left;">' +
-      '<span style="display:flex;flex-direction:column;gap:2px;"><span style="font-weight:700;">' + title + '</span><span style="font-size:0.68rem;opacity:0.75;font-weight:400;">' + sub + '</span></span><span>›</span></button>';
+    return '<button class="chip-btn" id="' + id + '" style="display:flex;width:100%;height:auto;min-height:52px;padding:10px 14px;gap:10px;align-items:center;justify-content:space-between;text-align:left;border-radius:14px;white-space:normal;">' +
+      '<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;"><span style="font-weight:700;">' + title + '</span>' +
+      '<span style="font-size:0.68rem;opacity:0.75;font-weight:400;line-height:1.3;">' + sub + '</span></span>' +
+      '<span style="flex-shrink:0;font-size:1.1rem;opacity:0.6;">›</span></button>';
   }
 
 
@@ -603,9 +605,10 @@ window.App.StockStrategy = (function () {
       job.then(function (res) {
         if (!document.body.contains(box)) return;
         var shortLabel = function (m) { return (q.STRATEGIES[m.type] || {}).label || m.type; };
-        var modeChips = '<div class="horizontal-scroll-row" style="margin-bottom:8px;gap:6px;">' +
-          '<button class="chip-btn ' + (!ens ? 'active' : '') + '" data-bt-wfm="single" style="flex-shrink:0;">Gewählte Strategie</button>' +
-          '<button class="chip-btn ' + (ens ? 'active' : '') + '" data-bt-wfm="ensemble" style="flex-shrink:0;">Ensemble: Top 3 entscheiden</button></div>';
+        var seg = 'justify-content:center;min-width:0;border-radius:14px;white-space:normal;text-align:center;height:auto;min-height:40px;padding:6px 8px;';
+        var modeChips = '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;">' +
+          '<button class="chip-btn ' + (!ens ? 'active' : '') + '" data-bt-wfm="single" style="' + seg + '">Einzelne Strategie</button>' +
+          '<button class="chip-btn ' + (ens ? 'active' : '') + '" data-bt-wfm="ensemble" style="' + seg + '">Ensemble (Top 3)</button></div>';
         var trainChips = modeChips + '<div class="horizontal-scroll-row" style="margin-bottom:10px;gap:6px;"><span style="font-size:0.72rem;color:var(--text-dim);align-self:center;white-space:nowrap;">Training:</span>' +
           [2, 3, 5].map(function (y) { return '<button class="chip-btn ' + (state.wfTrain === y ? 'active' : '') + '" data-bt-wft="' + y + '" style="flex-shrink:0;">' + y + ' Jahre</button>'; }).join('') + '</div>';
         var objLabel = (q.OBJECTIVES[state.objective] || {}).label + (state.objective === 'ddcap' ? ' (max. −' + state.ddCap + ' %)' : '');
