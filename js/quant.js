@@ -967,9 +967,9 @@ window.App.Quant = (function () {
   /**
    * Zieht die Tagesrenditen von Strategie und Buy & Hold blockweise neu (Blöcke ca. 1 Monat, gleiche Blöcke
    * für beide), damit Trends innerhalb eines Blocks erhalten bleiben. Ergebnis: Bandbreite von Gesamtrendite
-   * und größtem Rückgang sowie wie oft die Strategie vorn lag.
+   * und größtem Rückgang sowie wie oft die Strategie vorn lag (nach obj, sonst nach Rendite).
    */
-  function bootstrap(res, iters, seed) {
+  function bootstrap(res, iters, seed, obj) {
     var sr = res.rets ? res.rets.slice(1) : returns(res.equity), br = returns(res.buyHold);
     var n = Math.min(sr.length, br.length);
     if (n < 40) return null;
@@ -977,19 +977,34 @@ window.App.Quant = (function () {
     iters = iters || 1000;
     var st = (seed || 12345) >>> 0;
     var rnd = function () { st = (st * 1664525 + 1013904223) >>> 0; return st / 4294967296; };   // reproduzierbar
+    var key = (obj && obj.key) || 'total';
     var tot = [], dds = [], btot = [], wins = 0;
     for (var it = 0; it < iters; it++) {
-      var e = 1, b = 1, peak = 1, dd = 0, k = 0;
+      var e = 1, b = 1, peak = 1, dd = 0, bpeak = 1, bdd = 0, k = 0;
+      var ms = 0, qs = 0, ds = 0, mb = 0, qb = 0, db = 0;
       while (k < n) {
         var s0 = Math.floor(rnd() * (n - block + 1));
         for (var j = 0; j < block && k < n; j++, k++) {
-          e *= 1 + sr[s0 + j]; b *= 1 + br[s0 + j];
+          var x = sr[s0 + j], y = br[s0 + j];
+          e *= 1 + x; b *= 1 + y;
           if (e > peak) peak = e;
           if (e / peak - 1 < dd) dd = e / peak - 1;
+          if (b > bpeak) bpeak = b;
+          if (b / bpeak - 1 < bdd) bdd = b / bpeak - 1;
+          ms += x; qs += x * x; mb += y; qb += y * y;
+          if (x < 0) ds += x * x;
+          if (y < 0) db += y * y;
         }
       }
       tot.push((e - 1) * 100); btot.push((b - 1) * 100); dds.push(dd * 100);
-      if (e > b) wins++;
+      // Vergleich nach dem gewählten Optimierungsziel (Näherung je Durchlauf)
+      var win;
+      if (key === 'sharpe') win = ms / Math.sqrt(Math.max(qs * n - ms * ms, 1e-18)) > mb / Math.sqrt(Math.max(qb * n - mb * mb, 1e-18));
+      else if (key === 'sortino') win = ms / Math.sqrt(Math.max(ds, 1e-18)) > mb / Math.sqrt(Math.max(db, 1e-18));
+      else if (key === 'calmar') win = (e - 1) / Math.max(-dd, 1e-6) > (b - 1) / Math.max(-bdd, 1e-6);
+      else if (key === 'ddcap') { var cap = -Math.abs(obj.maxDD || 20) / 100; win = (dd >= cap && (bdd < cap || e > b)) || (dd < cap && bdd < cap && dd > bdd); }
+      else win = e > b;
+      if (win) wins++;
     }
     var srt = function (a) { return a.slice().sort(function (x, y) { return x - y; }); };
     var T = srt(tot), D = srt(dds), B = srt(btot);
