@@ -62,7 +62,7 @@ window.App.ChartAnalyse = (function () {
     container.__termBound = true;
     container.addEventListener('click', function (ev) {
       var link = ev.target && ev.target.closest ? ev.target.closest('.term-link') : null;
-      if (!link) return;
+      if (!link || link.closest('#ca-riskvol')) return;   // Begriffe der Risiko-&-Volumen-Karte erklärt stock-chart.js
       var key = link.getAttribute('data-term');
       var card = link.closest('.card');
       if (!card || !GLOSSARY[key]) return;
@@ -1090,14 +1090,17 @@ window.App.ChartAnalyse = (function () {
     var savedScroll = oldToolbar ? oldToolbar.scrollLeft : 0;
     
     var cur = (stock.quote && stock.quote.currency) || 'EUR';
+    var SC = window.App.StockChart;
     slot.innerHTML = mode === 'rr'
-      ? rrPeriodBar(period) + rrCard(A, stock, cur)
+      ? rrPeriodBar(period) + rrCard(A, stock, cur) + (SC && SC.riskVolumeCard ? '<div id="ca-riskvol">' + SC.riskVolumeCard(stock, period) + '</div>' : '')
       : scoreCard(A) + cycleCard(A) + patternsCard(A, cur) + signalsCard(A, cur);
     
     var newToolbar = slot.querySelector('#ca-tools-toolbar');
     if (newToolbar && savedScroll > 0) newToolbar.scrollLeft = savedScroll;
     
     bindTerms(slot);
+    var rv = slot.querySelector('#ca-riskvol');
+    if (rv && SC && SC.bindTerms) SC.bindTerms(rv);
     if (mode === 'rr') {
       [].forEach.call(slot.querySelectorAll('[data-rr-period]'), function (b) {
         b.onclick = function () { ui.rrPeriod = b.getAttribute('data-rr-period'); saveUi(); mount(slot, stock, ui.rrPeriod, 'rr'); };
@@ -1149,7 +1152,7 @@ window.App.ChartAnalyse = (function () {
   /** Zeitraum für Unterstützungen, Widerstände und ATR auf der Risk/Reward-Seite. */
   function rrPeriodBar(period) {
     var P = [['3M', '3 Monate'], ['6M', '6 Monate'], ['1Y', '1 Jahr']];
-    return '<div class="card" style="padding:10px 14px;"><div style="font-size:0.72rem;color:var(--text-dim);margin-bottom:6px;">Zeitraum für Unterstützungen, Widerstände und ATR</div>' +
+    return '<div class="card" style="padding:10px 14px;"><div style="font-size:0.72rem;color:var(--text-dim);margin-bottom:6px;">Zeitraum für Unterstützungen, Widerstände, ATR sowie Risiko &amp; Volumen</div>' +
       '<div class="horizontal-scroll-row" style="margin-bottom:0;padding-bottom:0;">' + P.map(function (x) {
         return '<button class="chip-btn ' + (period === x[0] ? 'active' : '') + '" data-rr-period="' + x[0] + '" style="flex-shrink:0;">' + x[1] + '</button>';
       }).join('') + '</div></div>';

@@ -511,20 +511,6 @@ window.App.StockChart = (function () {
           '<canvas id="chart-tab-macd" style="width: 100%; height: 140px; display: block;"></canvas>' +
         '</div>' +
         '<div class="legend-row">' + legendItem(COLORS.macd, 'MACD') + legendItem(COLORS.signal, 'Signal') + legendItem('rgba(16,185,129,0.7)', 'Histogramm') + '</div>' +
-      '</div>' +
-
-      '<div class="card">' +
-        '<div class="card-header-dotted"><span class="card-title">Risiko &amp; Volumen</span><span class="period-tag">' + pLabel + '</span></div>' +
-        '<div class="metrics-grid-2col" style="margin-bottom: 0;">' +
-          metric('Volatilität p. a.', fmt(vol, 1) + ' %') +
-          metric('Max. Drawdown', fmt(mdd, 1) + ' %') +
-          metric('Abstand zum Hoch', pct(fromHigh)) +
-          metric('Abstand zum Tief', pct(fromLow)) +
-          metric('Volumen 20T vs. 60T', volTrend === null ? '—' : pct(volTrend, 0)) +
-          metric('Unterstützung', window.App.Format.currency(support, currency, 2)) +
-          metric('Widerstand', window.App.Format.currency(resistance, currency, 2)) +
-          metric('Schlusskurs', window.App.Format.currency(price, currency, 2)) +
-        '</div>' +
       '</div>';
 
     container.innerHTML = html;
@@ -894,8 +880,50 @@ window.App.StockChart = (function () {
       '<span class="metric-value">' + value + '</span></div>';
   }
 
+  /**
+   * Karte "Risiko & Volumen" (Volatilität, Drawdown, Abstand Hoch/Tief, Volumentrend, Spanne) –
+   * steht auf der Seite "Risk/Reward". period: '3M' | '6M' | '1Y' | …
+   */
+  function riskVolumeCard(stock, period) {
+    var hist = (stock.chartHistory || []).filter(function (p) { return p && p.close > 0; });
+    if (hist.length < 30) return '';
+    var currency = (stock.quote && stock.quote.currency) || 'EUR';
+    var closes = hist.map(function (p) { return p.close; }), dates = hist.map(function (p) { return p.date; });
+    var vols = hist.map(function (p) { return p.volume || 0; });
+    var n = closes.length, price = closes[n - 1], tail = n;
+    var spanDays = { '1W': 7, '1M': 30, '3M': 91, '6M': 182, '1Y': 365 }[period];
+    if (spanDays) {
+      var tEnd = new Date(dates[n - 1] + 'T00:00:00Z');
+      tEnd.setUTCDate(tEnd.getUTCDate() - spanDays);
+      var cut = tEnd.toISOString().slice(0, 10), startIdx = 0;
+      for (var di = 0; di < n; di++) { if (dates[di] <= cut) startIdx = di; else break; }
+      tail = n - startIdx;
+    }
+    var sc = closes.slice(-tail), rets = [];
+    for (var i = 1; i < sc.length; i++) rets.push(sc[i] / sc[i - 1] - 1);
+    var vol = stdev(rets) * Math.sqrt(252) * 100, mdd = maxDrawdown(sc);
+    var hi = Math.max.apply(null, sc), lo = Math.min.apply(null, sc);
+    var volAvg20 = avg(vols.slice(-20)), volAvg60 = avg(vols.slice(-60));
+    var volTrend = volAvg60 > 0 ? (volAvg20 / volAvg60 - 1) * 100 : null;
+    var label = { '1W': '1 Woche', '1M': '1 Monat', '3M': '3 Monate', '6M': '6 Monate', '1Y': '1 Jahr' }[period] || period;
+    return '<div class="card">' +
+      '<div class="card-header-dotted"><span class="card-title">Risiko &amp; Volumen</span><span class="period-tag">' + label + '</span></div>' +
+      '<div class="metrics-grid-2col" style="margin-bottom: 0;">' +
+        metric('Volatilität p. a.', fmt(vol, 1) + ' %') +
+        metric('Max. Drawdown', fmt(mdd, 1) + ' %') +
+        metric('Abstand zum Hoch', pct(hi > 0 ? (price / hi - 1) * 100 : 0)) +
+        metric('Abstand zum Tief', pct(lo > 0 ? (price / lo - 1) * 100 : 0)) +
+        metric('Volumen 20T vs. 60T', volTrend === null ? '—' : pct(volTrend, 0)) +
+        metric('Unterstützung', window.App.Format.currency(lo, currency, 2)) +
+        metric('Widerstand', window.App.Format.currency(hi, currency, 2)) +
+        metric('Schlusskurs', window.App.Format.currency(price, currency, 2)) +
+      '</div>' +
+      '<div class="chart-note">Unterstützung und Widerstand = Tief und Hoch im gewählten Zeitraum.</div>' +
+    '</div>';
+  }
+
   return {
-    render: render,
+    render: render, riskVolumeCard: riskVolumeCard, bindTerms: bindTerms,
     _sma: sma, _ema: ema, _rsi: rsi, _macd: macd, _bottom: bottomCheck, _vwap: rollingVwap
   };
 })();
