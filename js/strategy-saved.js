@@ -47,7 +47,7 @@ window.App.SavedStrategy = (function () {
       return 'Ensemble: ' + (cfg.members || []).map(function (m) { return (q.STRATEGIES[m.type] || {}).label || m.type; }).join(' + ');
     }
     var def = q.STRATEGIES[cfg.type] || { label: cfg.type, params: [] };
-    var p = (def.params || []).map(function (d) { return cfg.params[d.key]; }).join(' / ');
+    var p = q.paramText(def, cfg.params);
     return def.label + (p ? ' (' + p + ')' : '');
   }
 
@@ -69,7 +69,8 @@ window.App.SavedStrategy = (function () {
   function ensembleSignal(hist, members) {
     var q = Q(), ppy = q.periodsPerYear(hist);
     var closes = hist.map(function (h) { return h.close; }), dates = hist.map(function (h) { return h.date; });
-    var sigs = members.map(function (m) { return q.computeSignals(closes, m.type, q.scaleParams(m.type, m.params, ppy), dates); });
+    var vols = q.volumesOf ? q.volumesOf(hist) : null;
+    var sigs = members.map(function (m) { return q.computeSignals(closes, m.type, q.scaleParams(m.type, m.params, ppy), dates, vols); });
     var need = Math.min(2, sigs.length);
     return {
       vote: closes.map(function (_, k) { var s = 0; sigs.forEach(function (sg) { s += sg[k] === 1 ? 1 : 0; }); return need && s >= need ? 1 : 0; }),

@@ -435,7 +435,7 @@ window.App.StockStrategy = (function () {
 
   /* ---------- Parameter-Suche: Kombinationen, die Buy & Hold schlagen ---------- */
   function paramLabel(def, p) {
-    return def.params.map(function (d) { return p[d.key]; }).join(' / ');
+    return Q().paramText(def, p);
   }
 
   function search(container, ticker, full) {

@@ -110,19 +110,20 @@ window.App.StockLive = (function () {
     var lastDaily = base[nb - 1].close, lastLive = bars[bars.length - 1].price;
     var mismatch = lastDaily > 0 && Math.abs(lastLive / lastDaily - 1) > 0.35;
 
-    var hist = base.map(function (d) { return { date: d.date, close: d.close }; });
+    var hist = base.map(function (d) { return { date: d.date, close: d.close, volume: d.volume || 0 }; });
     hist.push({ date: today, close: lastLive });
     var closes = hist.map(function (h) { return h.close; });
     var dates = hist.map(function (h) { return h.date; });
+    var vols = hist.map(function (h) { return h.volume || 0; });   // heutiges Volumen unbekannt -> 0
 
     // Zustand zum gestrigen Schluss
-    var prevSig = q.computeSignals(closes.slice(0, nb), state.type, params, dates.slice(0, nb))[nb - 1];
+    var prevSig = q.computeSignals(closes.slice(0, nb), state.type, params, dates.slice(0, nb), vols.slice(0, nb))[nb - 1];
 
     // Je Kerze: „Was wäre das Signal, wenn der Tag hier schließt?“
     var sig = [], overlays = null, panels = null, j, k;
     for (j = 0; j < bars.length; j++) {
       hist[nb].close = bars[j].price; closes[nb] = bars[j].price;
-      sig.push(q.computeSignals(closes, state.type, params, dates)[nb]);
+      sig.push(q.computeSignals(closes, state.type, params, dates, vols)[nb]);
       var ind = q.indicatorSeries(hist, state.type, params);
       if (!overlays) {
         overlays = ind.overlays.map(function (o) { return { name: o.name, color: o.color, dash: o.dash, width: o.width, values: [] }; });
@@ -231,8 +232,11 @@ window.App.StockLive = (function () {
     var nb = c.base.length;
     var closes = c.base.map(function (d) { return d.close; }).concat([c.lastLive]);
     var dates = c.base.map(function (d) { return d.date; }).concat([c.today]);
+    var vols = c.base.map(function (d) { return d.volume || 0; }).concat([0]);
+    var hv = q.hasVolume ? q.hasVolume(c.base) : false;
     function sigOf(k, p) {
-      try { var sg = q.computeSignals(closes, k, p, dates); return { now: sg[nb], prev: sg[nb - 1] }; } catch (e) { return null; }
+      if (q.STRATEGIES[k].needsVolume && !hv) return null;
+      try { var sg = q.computeSignals(closes, k, p, dates, vols); return { now: sg[nb], prev: sg[nb - 1] }; } catch (e) { return null; }
     }
     var rows = [];
     Object.keys(q.STRATEGIES).forEach(function (k) {
@@ -393,7 +397,7 @@ window.App.StockLive = (function () {
     var ticker = (stock.ticker || (stock.profile && stock.profile.ticker) || '').toUpperCase();
     if (!PM() || !Q()) { container.innerHTML = '<div class="state-box"><p>Live-Modul nicht verfügbar.</p></div>'; return; }
     currentTicker = ticker; currentStock = stock;
-    daily = (stock.chartHistory || []).filter(function (p) { return p && p.close > 0 && p.date; }).map(function (p) { return { date: String(p.date).slice(0, 10), close: p.close }; });
+    daily = (stock.chartHistory || []).filter(function (p) { return p && p.close > 0 && p.date; }).map(function (p) { return { date: String(p.date).slice(0, 10), close: p.close, volume: p.volume > 0 ? p.volume : 0 }; });
     data = null;
     adoptBacktest();
     container.innerHTML = shell(ticker);

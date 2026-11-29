@@ -20,8 +20,11 @@ window.App.Quant = (function () {
   var DAY_KEYS = {
     sma_cross: ['fast', 'slow'], price_sma: ['n'], rsi_revert: ['n'], breakout: ['up', 'down'], momentum: ['n'],
     ema_cross: ['fast', 'slow'], macd: ['fast', 'slow', 'signal'], bollinger: ['n'], dip_trend: ['trend', 'n', 'exit'],
-    sma_band: ['n'], high52: ['look'], trailing: ['n']
+    sma_band: ['n'], high52: ['look'], trailing: ['n'],
+    vwap_trend: ['n'], vwap_dip: ['trend', 'n'], obv_trend: ['n']
   };
+  DAY_KEYS.breakout.push('obv');
+  DAY_KEYS.momentum.push('obv');
 
   /** Perioden pro Jahr aus dem Datumsabstand: 252 (täglich), 52 (wöchentlich), 12 (monatlich). */
   function periodsPerYear(hist) {
@@ -41,7 +44,7 @@ window.App.Quant = (function () {
     var o = {}, k;
     for (k in p) o[k] = p[k];
     (DAY_KEYS[type] || []).forEach(function (key) {
-      if (o[key] != null) o[key] = Math.max(2, Math.round(o[key] * ppy / TD));
+      if (o[key] != null && o[key] > 0) o[key] = Math.max(2, Math.round(o[key] * ppy / TD));   // 0 = Schalter aus
     });
     if (o.fast != null && o.slow != null && o.fast >= o.slow) o.slow = o.fast + 1;
     return o;
@@ -75,7 +78,9 @@ window.App.Quant = (function () {
     (hist || []).forEach(function (p) {
       if (!p || !p.date || !(Number(p.close) > 0) || seen[p.date]) return;
       seen[p.date] = true;
-      out.push({ date: p.date, close: Number(p.close) });
+      var o = { date: p.date, close: Number(p.close) };
+      if (Number(p.volume) > 0) o.volume = Number(p.volume);
+      out.push(o);
     });
     out.sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : 0; });
     return out;
@@ -209,6 +214,54 @@ window.App.Quant = (function () {
     return { bins: bins, counts: counts };
   }
 
+  /* ---------- Volumen ---------- */
+  function volumesOf(hist) { return hist.map(function (h) { return h.volume > 0 ? h.volume : 0; }); }
+
+  /** Volumendaten brauchbar? Mindestens 80 % der letzten 250 Kurse und 60 % aller Kurse mit Volumen. */
+  function hasVolume(hist) {
+    if (!hist || hist.length < 30) return false;
+    var seg = hist.slice(-Math.min(hist.length, 250)), k = 0, all = 0;
+    seg.forEach(function (h) { if (h.volume > 0) k++; });
+    hist.forEach(function (h) { if (h.volume > 0) all++; });
+    return k >= seg.length * 0.8 && all >= hist.length * 0.6;
+  }
+
+  /** On-Balance-Volume: Volumen an Plus-Tagen addiert, an Minus-Tagen abgezogen. */
+  function obvSeries(closes, vols) {
+    var out = new Array(closes.length);
+    if (!closes.length) return out;
+    out[0] = 0;
+    for (var i = 1; i < closes.length; i++) {
+      var v = vols && vols[i] > 0 ? vols[i] : 0;
+      out[i] = out[i - 1] + (closes[i] > closes[i - 1] ? v : closes[i] < closes[i - 1] ? -v : 0);
+    }
+    return out;
+  }
+
+  /** Rollierender VWAP über n Kurse (Schlusskurs × Volumen; Tageshoch/-tief liegen nicht vor). */
+  function rollingVwap(closes, vols, n) {
+    var out = new Array(closes.length), spv = 0, sv = 0;
+    for (var i = 0; i < closes.length; i++) {
+      var v = vols && vols[i] > 0 ? vols[i] : 0;
+      spv += closes[i] * v; sv += v;
+      if (i >= n) {
+        var vo = vols && vols[i - n] > 0 ? vols[i - n] : 0;
+        spv -= closes[i - n] * vo; sv -= vo;
+      }
+      out[i] = (i >= n - 1 && sv > 0) ? spv / sv : null;
+    }
+    return out;
+  }
+
+  /** OBV über seinem Durchschnitt (n Kurse)? Je Index true/false; n = 0 -> immer true. */
+  function obvConfirm(closes, vols, n) {
+    var out = new Array(closes.length), i;
+    if (!(n > 0)) { for (i = 0; i < closes.length; i++) out[i] = true; return out; }
+    var ob = obvSeries(closes, vols), m = sma(ob, n);
+    for (i = 0; i < closes.length; i++) out[i] = m[i] != null && ob[i] > m[i];
+    return out;
+  }
+
   /* ---------- Indikatoren ---------- */
   function sma(vals, n) {
     var out = new Array(vals.length), sum = 0;
@@ -273,19 +326,23 @@ window.App.Quant = (function () {
       ]
     },
     breakout: {
-      explain: "Donchian-Kanal: <strong>Kauf</strong> bei einem neuen Schlusshoch der letzten N Tage (Ausbruch), <strong>Verkauf</strong> bei einem neuen Schlusstief der letzten M Tage. Klassische Trendfolge (nach diesem Muster handelten auch die „Turtle Traders“). Stärke: erwischt große Trends. Schwäche: viele kleine Verluste bei falschen Ausbrüchen, und der Einstieg erfolgt erst nach einem deutlichen Anstieg.",
+      explain: "Donchian-Kanal: <strong>Kauf</strong> bei einem neuen Schlusshoch der letzten N Tage (Ausbruch), <strong>Verkauf</strong> bei einem neuen Schlusstief der letzten M Tage. Klassische Trendfolge (nach diesem Muster handelten auch die „Turtle Traders“). Stärke: erwischt große Trends. Schwäche: viele kleine Verluste bei falschen Ausbrüchen, und der Einstieg erfolgt erst nach einem deutlichen Anstieg. <strong>Volumen-Bestätigung</strong> (optional): Gekauft wird nur, wenn auch das On-Balance-Volume (OBV) über seinem Durchschnitt liegt, also echter Kaufdruck hinter dem Ausbruch steht. Das filtert Fehlausbrüche ohne Volumen heraus.",
       label: 'Breakout (Donchian)',
       desc: 'Kauft bei neuem N-Tage-Schlusshoch, verkauft bei neuem M-Tage-Schlusstief.',
       params: [
         { key: 'up', label: 'Einstieg: Hoch (Tage)', def: 55, min: 5, max: 300 },
-        { key: 'down', label: 'Ausstieg: Tief (Tage)', def: 20, min: 3, max: 200 }
+        { key: 'down', label: 'Ausstieg: Tief (Tage)', def: 20, min: 3, max: 200 },
+        { key: 'obv', label: 'Volumen-Bestätigung: OBV-Fenster (Tage, 0 = aus)', def: 0, min: 0, max: 200, volume: true }
       ]
     },
     momentum: {
-      explain: "Idee: Was zuletzt gestiegen ist, steigt tendenziell noch eine Weile weiter. Die Strategie ist <strong>investiert</strong>, solange die Rendite der letzten N Tage (126 Tage ≈ 6 Monate) positiv ist, sonst in Cash. Stärke: einfach und meidet längere Abwärtsphasen. Schwäche: reagiert mit Verzögerung auf Trendwenden und kann bei schnellen Umschwüngen zweimal verlieren.",
+      explain: "Idee: Was zuletzt gestiegen ist, steigt tendenziell noch eine Weile weiter. Die Strategie ist <strong>investiert</strong>, solange die Rendite der letzten N Tage (126 Tage ≈ 6 Monate) positiv ist, sonst in Cash. Stärke: einfach und meidet längere Abwärtsphasen. Schwäche: reagiert mit Verzögerung auf Trendwenden und kann bei schnellen Umschwüngen zweimal verlieren. <strong>Volumen-Bestätigung</strong> (optional): investiert nur, wenn zusätzlich das On-Balance-Volume (OBV) über seinem Durchschnitt liegt.",
       label: 'Momentum',
       desc: 'Long, solange die Rendite der letzten N Tage positiv ist.',
-      params: [{ key: 'n', label: 'Rückblick (Tage)', def: 126, min: 10, max: 400 }]
+      params: [
+        { key: 'n', label: 'Rückblick (Tage)', def: 126, min: 10, max: 400 },
+        { key: 'obv', label: 'Volumen-Bestätigung: OBV-Fenster (Tage, 0 = aus)', def: 0, min: 0, max: 200, volume: true }
+      ]
     },
     ema_cross: {
       explain: "Der EMA (exponentieller gleitender Durchschnitt) gewichtet neuere Kurse stärker als ältere und reagiert dadurch schneller als der SMA. <strong>Kauf</strong>, wenn der schnelle EMA über den langsamen steigt, <strong>Verkauf</strong>, wenn er darunter fällt. Stärke: früherer Einstieg bei Trendwenden. Schwäche: Mehr Fehlsignale und mehr Trades als beim SMA, vor allem in Seitwärtsphasen.",
@@ -361,8 +418,41 @@ window.App.Quant = (function () {
         { key: "start", label: "Einstiegsmonat (1–12)", def: 11, min: 1, max: 12 },
         { key: "end", label: "Ausstiegsmonat (1–12)", def: 5, min: 1, max: 12 }
       ]
+    },
+    vwap_trend: {
+      explain: "Der VWAP (volumengewichteter Durchschnittspreis) ist wie ein gleitender Durchschnitt, nur zählen Tage mit hohem Handelsvolumen stärker. Er zeigt den durchschnittlichen Einstandskurs der Marktteilnehmer der letzten N Tage. <strong>Long</strong>, solange der Schlusskurs über dem rollierenden VWAP liegt, sonst Cash. Stärke: Kursbewegungen mit viel Volumen bestimmen die Linie, ruhige Tage weniger. Schwäche: wie jede Trendlinie viele Wechsel in Seitwärtsphasen. Hinweis: berechnet aus Schlusskurs und Volumen (Tageshoch/-tief liegen nicht vor); bei deutschen Aktien zählt Yahoo nur das Xetra-Volumen.",
+      label: "VWAP-Trend",
+      desc: "Long, solange der Kurs über dem rollierenden VWAP liegt.",
+      needsVolume: true,
+      params: [{ key: "n", label: "VWAP (Tage)", def: 50, min: 5, max: 400 }]
+    },
+    vwap_dip: {
+      explain: "Kaufen im Aufwärtstrend, wenn der Kurs auf den VWAP zurückfällt – dort liegt der durchschnittliche Einstand der letzten N Tage, oft eine Unterstützung. <strong>Kauf</strong>, wenn der Kurs über dem langen Trend-Durchschnitt liegt und auf oder unter den VWAP fällt. <strong>Verkauf</strong>, wenn der Kurs X % über den VWAP steigt (Gewinnmitnahme) oder unter den Trend-Durchschnitt fällt. Stärke: Einstieg zu günstigen Kursen im Trend. Schwäche: verpasst Trends ohne Rücksetzer; ein Rücksetzer kann der Beginn einer Abwärtsphase sein.",
+      label: "VWAP-Rücksetzer im Aufwärtstrend",
+      desc: "Kauft Rücksetzer auf den VWAP, solange der langfristige Trend steigt.",
+      needsVolume: true,
+      params: [
+        { key: "trend", label: "Trend-SMA (Tage)", def: 200, min: 20, max: 400 },
+        { key: "n", label: "VWAP (Tage)", def: 20, min: 5, max: 200 },
+        { key: "take", label: "Verkauf über VWAP (%)", def: 5, min: 1, max: 30, float: true }
+      ]
+    },
+    obv_trend: {
+      explain: "On-Balance-Volume (OBV): An Tagen mit steigendem Kurs wird das Volumen addiert, an Tagen mit fallendem Kurs abgezogen. Steigt das OBV, fließt mehr Volumen in Plus- als in Minus-Tage – ein Zeichen für Kaufdruck. <strong>Long</strong>, solange das OBV über seinem gleitenden Durchschnitt (N Tage) liegt, sonst Cash. Stärke: Das Volumen läuft dem Kurs manchmal voraus. Schwäche: einzelne Tage mit sehr hohem Volumen (z. B. Indexanpassungen) verzerren die Linie.",
+      label: "OBV-Trend",
+      desc: "Long, solange das On-Balance-Volume über seinem Durchschnitt liegt.",
+      needsVolume: true,
+      params: [{ key: "n", label: "OBV-Durchschnitt (Tage)", def: 50, min: 5, max: 300 }]
     }
   };
+
+  /** Lässt sich die Strategie mit dieser Historie rechnen (Volumen vorhanden, falls nötig)? */
+  function usable(type, hist, hv) {
+    var d = STRATEGIES[type];
+    if (!d) return false;
+    if (!d.needsVolume) return true;
+    return hv != null ? hv : hasVolume(hist);
+  }
 
 
   /** Exponentieller Durchschnitt; Eingabe darf führende null-Werte haben. Start mit dem SMA der ersten n gültigen Werte. */
@@ -408,9 +498,10 @@ window.App.Quant = (function () {
   }
 
   /** Liefert je Handelstag das Zielsignal (1 = investiert, 0 = Cash) nach Schlusskurs des Tages. */
-  function computeSignals(closes, type, p, dates) {
+  function computeSignals(closes, type, p, dates, vols) {
     var n = closes.length, sig = new Array(n), i;
     for (i = 0; i < n; i++) sig[i] = 0;
+    var oc = (type === 'breakout' || type === 'momentum') ? obvConfirm(closes, vols, p.obv) : null;
 
     if (type === 'buyhold') {
       for (i = 0; i < n; i++) sig[i] = 1;
@@ -434,7 +525,7 @@ window.App.Quant = (function () {
         if (pos2 === 0 && i >= p.up) {
           var hi = -Infinity;
           for (var a = i - p.up; a < i; a++) if (closes[a] > hi) hi = closes[a];
-          if (closes[i] > hi) pos2 = 1;
+          if (closes[i] > hi && oc[i]) pos2 = 1;
         } else if (pos2 === 1 && i >= p.down) {
           var lo = Infinity;
           for (var b = i - p.down; b < i; b++) if (closes[b] < lo) lo = closes[b];
@@ -443,7 +534,7 @@ window.App.Quant = (function () {
         sig[i] = pos2;
       }
     } else if (type === 'momentum') {
-      for (i = 0; i < n; i++) sig[i] = (i >= p.n && closes[i] / closes[i - p.n] - 1 > 0) ? 1 : 0;
+      for (i = 0; i < n; i++) sig[i] = (i >= p.n && closes[i] / closes[i - p.n] - 1 > 0 && oc[i]) ? 1 : 0;
     } else if (type === 'ema_cross') {
       var ef = ema(closes, p.fast), es = ema(closes, p.slow);
       for (i = 0; i < n; i++) sig[i] = (ef[i] != null && es[i] != null && ef[i] > es[i]) ? 1 : 0;
@@ -496,6 +587,20 @@ window.App.Quant = (function () {
         var mo = dates ? Number(String(dates[i]).slice(5, 7)) : 0;
         sig[i] = (p.start <= p.end ? (mo >= p.start && mo < p.end) : (mo >= p.start || mo < p.end)) ? 1 : 0;
       }
+    } else if (type === 'vwap_trend') {
+      var vw = rollingVwap(closes, vols, p.n);
+      for (i = 0; i < n; i++) sig[i] = (vw[i] != null && closes[i] > vw[i]) ? 1 : 0;
+    } else if (type === 'vwap_dip') {
+      var vt = sma(closes, p.trend), vd = rollingVwap(closes, vols, p.n), pv = 0;
+      for (i = 0; i < n; i++) {
+        if (vt[i] == null || vd[i] == null) { sig[i] = 0; pv = 0; continue; }
+        if (pv === 0 && closes[i] > vt[i] && closes[i] <= vd[i]) pv = 1;
+        else if (pv === 1 && (closes[i] < vt[i] || closes[i] >= vd[i] * (1 + p.take / 100))) pv = 0;
+        sig[i] = pv;
+      }
+    } else if (type === 'obv_trend') {
+      var ob = obvSeries(closes, vols), om = sma(ob, p.n);
+      for (i = 0; i < n; i++) sig[i] = (om[i] != null && ob[i] > om[i]) ? 1 : 0;
     }
     return sig;
   }
@@ -540,7 +645,10 @@ window.App.Quant = (function () {
     var dates = hist.map(function (h) { return h.date; });
 
     var ppy = periodsPerYear(hist);
-    var sig = type === 'custom' ? p.sig : computeSignals(closes, type, scaleParams(type, p, ppy), dates);
+    if (type !== 'custom' && STRATEGIES[type] && STRATEGIES[type].needsVolume && !hasVolume(hist)) {
+      return { error: 'Für diese Strategie fehlen Volumendaten (Yahoo liefert für diesen Titel bzw. diese Kursreihe kein Handelsvolumen).' };
+    }
+    var sig = type === 'custom' ? p.sig : computeSignals(closes, type, scaleParams(type, p, ppy), dates, volumesOf(hist));
     var pos = new Array(n), i;
     var o = opts || {};
     var stop = o.stop > 0 ? o.stop : 0, trail = o.trail > 0 ? o.trail : 0, target = o.target > 0 ? o.target : 0;
@@ -702,8 +810,8 @@ window.App.Quant = (function () {
     sma_cross: { fast: [10, 20, 30, 40, 50, 60, 80, 100], slow: [50, 80, 100, 120, 150, 200, 250, 300] },
     price_sma: { n: [20, 30, 50, 75, 100, 125, 150, 200, 250, 300] },
     rsi_revert: { n: [7, 14, 21], lo: [20, 25, 30, 35, 40], hi: [50, 55, 60, 65, 70, 75] },
-    breakout: { up: [20, 30, 40, 55, 80, 100, 150, 200], down: [10, 15, 20, 30, 40, 50, 75, 100] },
-    momentum: { n: [20, 40, 60, 90, 126, 180, 250] },
+    breakout: { up: [20, 30, 40, 55, 80, 100, 150, 200], down: [10, 15, 20, 30, 40, 50, 75, 100], obv: [0, 20, 50] },
+    momentum: { n: [20, 40, 60, 90, 126, 180, 250], obv: [0, 20, 50] },
     ema_cross: { fast: [5, 8, 10, 12, 15, 20, 30, 50], slow: [20, 26, 40, 50, 80, 100, 150, 200] },
     macd: { fast: [8, 10, 12, 16], slow: [20, 24, 26, 35], signal: [5, 7, 9, 12] },
     bollinger: { n: [10, 15, 20, 30, 50], k: [1, 1.5, 2, 2.5, 3] },
@@ -711,7 +819,10 @@ window.App.Quant = (function () {
     sma_band: { n: [50, 100, 150, 200, 250], band: [0.5, 1, 2, 3, 5] },
     high52: { look: [60, 120, 180, 252], within: [3, 5, 10, 15, 20] },
     trailing: { stop: [5, 8, 10, 15, 20, 25, 30], n: [20, 50, 100, 150, 200] },
-    season: { start: [8, 9, 10, 11, 12], end: [3, 4, 5, 6] }
+    season: { start: [8, 9, 10, 11, 12], end: [3, 4, 5, 6] },
+    vwap_trend: { n: [10, 20, 50, 100, 150, 200] },
+    vwap_dip: { trend: [100, 150, 200], n: [10, 20, 50], take: [3, 5, 8, 12] },
+    obv_trend: { n: [10, 20, 50, 100, 150, 200] }
   };
 
   function gridCombos(type) {
@@ -735,8 +846,10 @@ window.App.Quant = (function () {
    */
   function searchParams(hist, type, fee, opts) {
     var combos = gridCombos(type), rows = [], skipped = 0, bhStats = null, n = hist.length, mid = Math.floor(n / 2);
-    var ppy = periodsPerYear(hist), seen = {};
-    combos = combos.filter(function (p) {   // bei Wochenkursen können verschiedene Tage-Werte dieselbe Wochenzahl ergeben
+    var ppy = periodsPerYear(hist), seen = {}, hv = hasVolume(hist);
+    if (!usable(type, hist, hv)) combos = [];
+    combos = combos.filter(function (p) {
+      if (!hv && p.obv > 0) return false;                 // Volumen-Bestätigung nur mit Volumendaten   // bei Wochenkursen können verschiedene Tage-Werte dieselbe Wochenzahl ergeben
       var key = JSON.stringify(scaleParams(type, p, ppy));
       if (seen[key]) return false;
       seen[key] = true;
@@ -787,7 +900,7 @@ window.App.Quant = (function () {
     if (bhRes.error) return { error: bhRes.error };
     var bhTest = segStats(bhRes.buyHold);
     Object.keys(STRATEGIES).forEach(function (type) {
-      if (type === 'buyhold') return;
+      if (type === 'buyhold' || !usable(type, train)) return;
       var sr = searchParams(train, type, fee, opts && opts.regime ? Object.assign({}, opts, { regime: opts.regime.slice(0, split + 1) }) : opts);
       var best = pickBest(sr.rows, opts && opts.objective);
       if (!best) return;
@@ -884,6 +997,7 @@ window.App.Quant = (function () {
     trainYears = trainYears || 3; testYears = testYears || 1;
     var n = hist.length;
     if (spanYears(hist) + 0.02 < trainYears + testYears) return { error: wfNeedText(trainYears, testYears) };
+    if (!usable(type, hist)) return { error: 'Für diese Strategie fehlen Volumendaten.' };
     var dates = hist.map(function (h) { return h.date; });
     var ppy = periodsPerYear(hist);
     var addYears = addYearsFrac;
@@ -959,7 +1073,8 @@ window.App.Quant = (function () {
       if (c >= n) break;
     }
     if (!plan.length) return Promise.resolve({ error: 'Kein vollständiges Testfenster möglich.' });
-    var types = Object.keys(STRATEGIES).filter(function (t) { return t !== 'buyhold'; });
+    var hvE = hasVolume(hist);
+    var types = Object.keys(STRATEGIES).filter(function (t) { return t !== 'buyhold' && usable(t, hist, hvE); });
     var obj = opts && opts.objective;
     var windows = [], stratR = [], bhR = [], segDates = [], lastVote = null;
 
@@ -975,7 +1090,8 @@ window.App.Quant = (function () {
       ranked.sort(function (x, y) { return y.score - x.score; });
       var top = ranked.slice(0, 3);
       var slice = hist.slice(a, c), closes = slice.map(function (h) { return h.close; }), sd = slice.map(function (h) { return h.date; });
-      var sigs = top.map(function (m) { return computeSignals(closes, m.type, scaleParams(m.type, m.params, ppy), sd); });
+      var sv = volumesOf(slice);
+      var sigs = top.map(function (m) { return computeSignals(closes, m.type, scaleParams(m.type, m.params, ppy), sd, sv); });
       var need = Math.min(2, sigs.length);
       var vote = closes.map(function (_, k) { var s = 0; sigs.forEach(function (sg) { s += sg[k] === 1 ? 1 : 0; }); return s >= need && need > 0 ? 1 : 0; });
       var o2 = opts && opts.regime ? Object.assign({}, opts, { regime: sub(opts.regime, a, c) }) : opts;
@@ -1080,6 +1196,7 @@ window.App.Quant = (function () {
    */
   function indicatorSeries(hist, type, p) {
     var closes = hist.map(function (h) { return h.close; }), n = closes.length, i, a;
+    var vols = volumesOf(hist);
     var ppy = periodsPerYear(hist), sp = scaleParams(type, p, ppy);
     var out = { overlays: [], panels: [], note: '', ppy: ppy };
     var C1 = '#f59e0b', C2 = '#ec4899', C3 = '#06b6d4', GRN = 'rgba(16, 185, 129, 0.7)', RED = 'rgba(239, 68, 68, 0.7)';
@@ -1140,8 +1257,21 @@ window.App.Quant = (function () {
       var sg = ema(line, sp.signal), hs = [];
       for (i = 0; i < n; i++) hs.push(line[i] != null && sg[i] != null ? line[i] - sg[i] : null);
       out.panels.push({ title: 'MACD (' + p.fast + '/' + p.slow + '/' + p.signal + ') – investiert, wenn MACD über Signal', lines: [{ name: 'MACD', color: C1, values: line }, { name: 'Signal', color: C2, values: sg }], bars: hs, refLines: [{ value: 0, color: 'rgba(148, 163, 184, 0.7)' }] });
+    } else if (type === 'vwap_trend') {
+      ov('VWAP ' + p.n, C1, rollingVwap(closes, vols, sp.n));
+    } else if (type === 'vwap_dip') {
+      var vdl = rollingVwap(closes, vols, sp.n);
+      ov('Trend-SMA ' + p.trend, C2, sma(closes, sp.trend)); ov('VWAP ' + p.n + ' (Kauf)', C1, vdl);
+      ov('Verkauf (+' + String(p.take).replace('.', ',') + ' % über VWAP)', GRN, vdl.map(function (v) { return v == null ? null : v * (1 + p.take / 100); }), [4, 3]);
+    } else if (type === 'obv_trend') {
+      var obt = obvSeries(closes, vols);
+      out.panels.push({ title: 'OBV und Durchschnitt (' + p.n + ' Tage) – investiert, wenn OBV darüber', lines: [{ name: 'OBV', color: C1, values: obt }, { name: 'Ø ' + p.n, color: C2, values: sma(obt, sp.n) }] });
     } else if (type === 'season') {
       out.note = 'Saison-Strategie: Sie hängt nur vom Kalender ab (Einstiegsmonat ' + p.start + ', Ausstiegsmonat ' + p.end + '). Die grün hinterlegten Phasen sind die Monate, in denen investiert war.';
+    }
+    if ((type === 'breakout' || type === 'momentum') && sp.obv > 0) {
+      var obl = obvSeries(closes, vols);
+      out.panels.push({ title: 'Volumen-Bestätigung: OBV über Ø ' + p.obv + ' Tage', lines: [{ name: 'OBV', color: C1, values: obl }, { name: 'Ø ' + p.obv, color: C2, values: sma(obl, sp.obv) }] });
     }
     return out;
   }
@@ -1176,7 +1306,7 @@ window.App.Quant = (function () {
     var bhTest = segStats(bhRes.buyHold);
     var rows = [];
     Object.keys(STRATEGIES).forEach(function (type) {
-      if (type === 'buyhold') return;
+      if (type === 'buyhold' || !usable(type, train)) return;
       var sr = searchParams(train, type, fee, opts && opts.volTarget ? { volTarget: opts.volTarget } : null);
       var best = pickBest(sr.rows, opts && opts.objective);
       if (!best) return;
@@ -1230,9 +1360,14 @@ window.App.Quant = (function () {
       return r.json();
     }).then(function (d) {
       var res = d.chart.result[0], ts = res.timestamp || [], cl = res.indicators.quote[0].close || [];
+      var vo = res.indicators.quote[0].volume || [];
       var off = (res.meta && res.meta.gmtoffset) || 0, out = [];
       for (var i = 0; i < ts.length; i++) {
-        if (cl[i] != null && cl[i] > 0) out.push({ date: new Date((ts[i] + off) * 1000).toISOString().slice(0, 10), close: cl[i] });
+        if (cl[i] != null && cl[i] > 0) {
+          var pt = { date: new Date((ts[i] + off) * 1000).toISOString().slice(0, 10), close: cl[i] };
+          if (vo[i] > 0) pt.volume = vo[i];
+          out.push(pt);
+        }
       }
       if (out.length < 250) throw new Error('zu wenige Tageskurse');
       var cutoff = new Date(); cutoff.setUTCFullYear(cutoff.getUTCFullYear() - DAILY_MAX_YEARS);
@@ -1277,6 +1412,15 @@ window.App.Quant = (function () {
     }).catch(function () { return []; });
   }
 
+  /** Parameter kurz als Text, z. B. "55 / 20 / OBV 20" (0 beim Volumen-Schalter = "ohne OBV"). */
+  function paramText(def, p) {
+    return ((def && def.params) || []).map(function (d) {
+      var v = p ? p[d.key] : null;
+      if (d.key === 'obv') return v > 0 ? 'OBV ' + v : 'ohne OBV';
+      return v;
+    }).join(' / ');
+  }
+
   return {
     TD: TD, RF: RF, periodsPerYear: periodsPerYear, scaleParams: scaleParams,
     mean: mean, std: std, quantile: quantile,
@@ -1287,6 +1431,7 @@ window.App.Quant = (function () {
     alignedReturns: alignedReturns, betaCorr: betaCorr, histogram: histogram,
     sma: sma, ema: ema, rsi: rsi, validateParams: validateParams,
     STRATEGIES: STRATEGIES, defaultParams: defaultParams, computeSignals: computeSignals, backtest: backtest,
+    volumesOf: volumesOf, hasVolume: hasVolume, usable: usable, obvSeries: obvSeries, rollingVwap: rollingVwap, paramText: paramText,
     regimeSeries: regimeSeries, walkForward: walkForward, walkForwardEnsemble: walkForwardEnsemble, bootstrap: bootstrap,
     OBJECTIVES: OBJECTIVES, objScore: objScore, pickBest: pickBest, pickRobust: pickRobust, wfWindows: wfWindows, spanLabel: spanLabel,
     PARAM_GRIDS: PARAM_GRIDS, gridCombos: gridCombos, searchParams: searchParams, findBest: findBest, findBestRecent: findBestRecent, indicatorSeries: indicatorSeries,
