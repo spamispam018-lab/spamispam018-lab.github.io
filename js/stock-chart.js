@@ -925,6 +925,14 @@ window.App.StockChart = (function () {
 
   /** Diese Karten im Chart-Tab einklappbar machen (wie "Optionen"). */
   var FOLD_SPECS = [
+      { title: 'Kurs & Trendlinien', id: 'chart.price', desc: 'Kursverlauf mit SMA 50/200 und VWAP' },
+      { title: 'EMA-Trend', id: 'chart.ema', desc: 'Schnelle und langsame EMA mit Kreuzungen' },
+      { title: 'KGV-Historie', id: 'chart.peband', label: 'Bewertungs-Historie', desc: 'KGV bzw. KUV der letzten 5 Jahre im Vergleich' },
+      { title: 'KUV-Historie', id: 'chart.peband', label: 'Bewertungs-Historie', desc: 'KGV bzw. KUV der letzten 5 Jahre im Vergleich' },
+      { title: 'Wochenkerzen', id: 'chart.candles', desc: 'Wochenkerzen mit 10-Wochen-Linie' },
+      { title: 'Chart-Score', id: 'chart.score', desc: 'Gesamtbewertung des Chartbilds (0–100)' },
+      { title: 'Marktzyklus-Phase', id: 'chart.cycle', desc: 'In welcher Phase des Zyklus steht die Aktie?' },
+      { title: 'Muster & Chart Tools', id: 'chart.patterns', desc: 'Chartmuster, Kerzenmuster und Zeichenwerkzeuge' },
       { title: 'Technisches Bild', id: 'chart.tech', desc: 'Kurs gegenüber Linien, RSI, MACD, Momentum' },
       { title: 'Auffälligkeiten', id: 'chart.auff', desc: 'Was günstig/stark und was teuer/schwach wirkt' },
       { title: 'Boden-Check', id: 'chart.bottom', desc: 'Stabilisiert sich der Kurs – oder fällt er weiter?' },

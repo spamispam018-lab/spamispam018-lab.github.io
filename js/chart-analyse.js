@@ -1108,9 +1108,10 @@ window.App.ChartAnalyse = (function () {
     }
     var cv0 = slot.querySelector('#ca-canvas');
     if (cv0) draw(cv0, A);
-    if (mode !== 'rr' && window.App.StockChart && window.App.StockChart.fold) window.App.StockChart.fold(slot);
     var cycCanvas = slot.querySelector('#ca-cycle-canvas'), cycData = getCyclePhase(A);
     if (cycCanvas && cycData) renderCycleChart(cycCanvas, cycData, A);
+    // erst nach dem Zeichnen einklappen (ein eingeklapptes Canvas behält sein Bild)
+    if (mode !== 'rr' && window.App.StockChart && window.App.StockChart.fold) window.App.StockChart.fold(slot);
     
     [].forEach.call(slot.querySelectorAll('.ca-btn'), function (b) {
       b.onclick = function (e) {
