@@ -590,6 +590,17 @@ window.App.Market = (function () {
       holder.innerHTML = treemapHtml(pendingMap.items, W, H, pendingMap.attr);
     }
     bind(container);
+    // Karten einklappbar (außer Kurse, Gesamtmarkt-Kennzahlen und Heatmap)
+    if (window.App.UI && window.App.UI.foldCards) {
+      window.App.UI.foldCards(container, [
+        { id: 'mk-reddit', title: 'Reddit-Trends', desc: 'ApeWisdom & WSB' },
+        { id: 'mk-cmp-sector', title: 'Sektoren im Vergleich', desc: 'Performance je Sektor' },
+        { id: 'mk-cmp-industry', title: 'Branchen im Vergleich', desc: 'Performance je Branche' },
+        { id: 'mk-cmp-stock', title: 'Aktien im Vergleich', desc: 'Performance je Aktie' },
+        { id: 'mk-etfs', title: 'Passende ETFs', desc: 'ETFs zum Sektor' },
+        { id: 'mk-topflop', title: 'Top & Flop', desc: 'Größte Gewinner & Verlierer' }
+      ]);
+    }
     // Scrollposition behalten (neu zeichnen ließ die Seite sonst nach oben springen); Drill-down setzt danach selbst nach oben
     if (toTop) window.scrollTo(0, 0);
     else if (keepY > 0) { window.scrollTo(0, keepY); requestAnimationFrame(function () { window.scrollTo(0, keepY); }); }
