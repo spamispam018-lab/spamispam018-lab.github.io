@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 scripts/fetch_macro.py
-Holt Makro-Daten (Zinsen, Inflation, VIX, EUR/USD, Arbeitsmarkt, Kreditaufschläge, Kreditausfälle)
+Holt Makro-Daten (Zinsen, Inflation, VIX, EUR/USD, Energie, Rohstoffe, Arbeitsmarkt, Kreditaufschläge, Kreditausfälle)
 und schreibt sie nach data/macro.json. Wird vom Workflow update_macro.yml ausgeführt.
 """
 
@@ -57,6 +57,17 @@ def sig_ig(v, d):
 def sig_delinq(v, d):
     return ("warn" if d is not None and d > 0.15 else "neutral"), "Steigende Ausfälle belasten vor allem Banken und Immobilienfirmen (Daten hinken hinterher)."
 
+# Energie/Rohstoffe: d = Veränderung in % ggü. 1 Monat
+def sig_energy(v, d):
+    return ("bad" if d is not None and d >= 30 else "warn" if d is not None and d >= 15 else "ok"), \
+        "Schnell steigende Energiepreise (ab +15 % im Monat) treiben die Inflation und belasten Industrie und Verbraucher."
+
+def sig_copper(v, d):
+    return ("warn" if d is not None and d <= -10 else "ok"), "Kupfer gilt als Konjunkturbarometer: ein starker Rückgang deutet auf schwächere Nachfrage."
+
+def sig_gold(v, d):
+    return "neutral", "Gold steigt oft bei Unsicherheit und fallenden Realzinsen."
+
 
 FRED_SERIES = [
     # id (oder Liste mit Ersatz-IDs), Gruppe, Titel, Einheit, Art, Frequenz, Nachkommastellen, Regel, Erklärung
@@ -78,6 +89,13 @@ FRED_SERIES = [
 YAHOO_SERIES = [
     ("^VIX", "Marktangst", "VIX (Schwankungsindex)", "", "level", "d", 1, sig_vix, "Erwartete Schwankung des S&P 500."),
     ("EURUSD=X", "Wechselkurs", "EUR/USD", "", "level", "d", 4, sig_neutral, "Steigt der Euro, sinkt der Euro-Wert von US-Aktien."),
+    ("BZ=F", "Energie", "Öl Brent", "$/Barrel", "price", "d", 2, sig_energy, "Referenzpreis für Rohöl in Europa."),
+    ("CL=F", "Energie", "Öl WTI", "$/Barrel", "price", "d", 2, sig_energy, "Referenzpreis für Rohöl in den USA."),
+    ("TTF=F", "Energie", "Erdgas Europa (TTF)", "€/MWh", "price", "d", 2, sig_energy, "Großhandelspreis für Gas in Europa, wichtig für Strompreise und Industrie."),
+    ("NG=F", "Energie", "Erdgas USA (Henry Hub)", "$/MMBtu", "price", "d", 2, sig_energy, "Großhandelspreis für Gas in den USA."),
+    ("GC=F", "Rohstoffe", "Gold", "$/Unze", "price", "d", 0, sig_gold, "Krisenwährung und Inflationsschutz."),
+    ("SI=F", "Rohstoffe", "Silber", "$/Unze", "price", "d", 2, sig_gold, "Edel- und Industriemetall."),
+    ("HG=F", "Rohstoffe", "Kupfer", "$/Pfund", "price", "d", 2, sig_copper, "Industriemetall, folgt der Weltkonjunktur."),
 ]
 
 
@@ -229,11 +247,14 @@ def build_item(spec, points):
         return None
     value = points[-1][1]
     delta, delta_label = delta_for(points, freq)
+    if kind == "price" and delta is not None and (value - delta):  # Preise: Veränderung in Prozent
+        delta = delta / (value - delta) * 100
     signal, hint = rule(value, delta)
     tail = points[-KEEP:]
     return {
         "id": sid, "group": group, "title": title, "unit": unit, "freq": freq, "decimals": dec,
         "value": round(value, 4), "delta": None if delta is None else round(delta, 4), "deltaLabel": delta_label,
+        "deltaUnit": "%" if kind == "price" else None,
         "date": points[-1][0], "signal": signal, "hint": hint, "why": why,
         "series": [round(p[1], 4) for p in tail],
     }
