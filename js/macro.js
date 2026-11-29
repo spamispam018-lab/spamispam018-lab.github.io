@@ -267,7 +267,7 @@ window.App.Macro = (function () {
             '<span>' + esc(it.title) + '</span>' +
             (hasSeries ? '<span style="font-size:.66rem;color:var(--text-dim);">' + (chartOpen ? '▾' : '▸') + '</span>' : '') +
           '</div>' +
-          '<div style="font-size:.68rem;color:var(--text-dim);margin-top:2px;">' + esc(dTxt) + (it.stale ? ' · veraltet' : '') + ' · Stand ' + esc(dateDe(it.date)) + '</div>' +
+          '<div style="font-size:.68rem;color:var(--text-dim);margin-top:2px;">' + (it.signal && it.signal !== 'neutral' ? '<span style="color:' + col + ';font-weight:700;">' + LABEL[it.signal] + '</span> · ' : '') + esc(dTxt) + (it.stale ? ' · veraltet' : '') + ' · Stand ' + esc(dateDe(it.date)) + '</div>' +
           (it.hint ? '<div style="font-size:.66rem;color:var(--text-dim);margin-top:2px;opacity:.85;">' + esc(it.hint) + '</div>' : '') +
         '</div>' +
         spark(it.series, col) +
@@ -304,7 +304,7 @@ window.App.Macro = (function () {
         '<button class="mac-toggle" data-g="' + esc(g) + '" style="all:unset;cursor:pointer;display:flex;align-items:center;gap:8px;width:100%;padding:10px 0;box-sizing:border-box;">' +
           '<span style="font-size:1rem;">' + (GROUP_ICON[g] || '') + '</span>' +
           '<span style="font-size:.82rem;font-weight:700;color:var(--text-main);flex:1;">' + esc(g) + '</span>' +
-          '<span style="width:9px;height:9px;border-radius:50%;background:' + COLORS[worst] + ';"></span>' +
+          '<span style="display:inline-flex;align-items:center;gap:5px;font-size:.7rem;font-weight:700;color:' + COLORS[worst] + ';"><span style="width:9px;height:9px;border-radius:50%;background:' + COLORS[worst] + ';"></span>' + LABEL[worst] + '</span>' +
           '<span style="font-size:.8rem;color:var(--text-dim);">' + (open ? '▾' : '▸') + '</span>' +
         '</button>' +
         (open ? list.map(rowHtml).join('') : '') +
@@ -411,5 +411,18 @@ window.App.Macro = (function () {
     load().then(function (res) { cache = res; paint(); });
   }
 
-  return { html: html, bind: bind };
+  /** Kurzfassung für andere Seiten: { tone: ok|warn|bad, text } */
+  function tone() {
+    return load().then(function (res) {
+      var items = (res && res.data && res.data.items) || [];
+      var c = { ok: 0, warn: 0, bad: 0 };
+      items.forEach(function (it) { if (c[it.signal] !== undefined) c[it.signal]++; });
+      var rated = c.ok + c.warn + c.bad;
+      if (!rated) return null;
+      var t = c.bad >= 2 ? 'bad' : (c.bad + c.warn >= Math.ceil(rated / 2) ? 'warn' : 'ok');
+      return { tone: t, text: { ok: 'Makro unauffällig', warn: 'Makro gemischt', bad: 'Makro angespannt' }[t], bad: c.bad, warn: c.warn };
+    });
+  }
+
+  return { html: html, bind: bind, tone: tone };
 })();

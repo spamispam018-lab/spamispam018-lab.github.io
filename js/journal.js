@@ -88,9 +88,10 @@ window.App.Journal = (function () {
 
     container.querySelectorAll('.jn-del').forEach(function (btn) {
       btn.onclick = function () {
-        if (!confirm('Eintrag löschen?')) return;
-        save(getAll().filter(function (e) { return e.id !== btn.getAttribute('data-id'); }));
-        initView();
+        var id = btn.getAttribute('data-id');
+        window.App.UI.withUndo('Notiz gelöscht', function () {
+          save(getAll().filter(function (e) { return e.id !== id; }));
+        }, initView);
       };
     });
 

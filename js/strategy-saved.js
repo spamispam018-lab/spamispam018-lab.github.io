@@ -227,9 +227,9 @@ window.App.SavedStrategy = (function () {
           setTimeout(step, 0);
           return;
         }
-        if (onProgress) onProgress(i, total, 'Ensemble (Top 3)');
+        if (onProgress) onProgress(i, total, 'Mehrheit der 3 besten');
         q.walkForwardEnsemble(hist, fee, opts, trainYears, testYears).then(function (ens) {
-          if (!ens.error) rows.push(rowFromWF('ensemble', 'Ensemble (Top 3)', ens));
+          if (!ens.error) rows.push(rowFromWF('ensemble', 'Mehrheit der 3 besten', ens));
           if (!rows.length) { resolve({ error: (bh && bh.error) || 'Zu wenig Kursdaten für den Walk-Forward-Test.' }); return; }
           var bhRow = {
             type: 'buyhold', label: 'Buy & Hold', total: bh.bhStats.totalReturn, cagr: bh.bhStats.cagr, maxDD: bh.bhStats.maxDD,

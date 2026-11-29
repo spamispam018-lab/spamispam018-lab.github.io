@@ -345,8 +345,10 @@ window.App.Alerts = (function () {
 
       container.querySelectorAll('.al-del-btn').forEach(function (btn) {
         btn.onclick = function () {
-          saveAlerts(getAlerts().filter(function (a) { return a.id !== btn.getAttribute('data-id'); }));
-          initView(host);
+          var id = btn.getAttribute('data-id');
+          window.App.UI.withUndo('Alarm gelöscht', function () {
+            saveAlerts(getAlerts().filter(function (a) { return a.id !== id; }));
+          }, function () { initView(host); });
         };
       });
 
@@ -358,5 +360,5 @@ window.App.Alerts = (function () {
     });
   }
 
-  return { initView: initView, checkAndNotify: checkAndNotify, startPolling: startPolling };
+  return { initView: initView, checkAndNotify: checkAndNotify, startPolling: startPolling, getAlerts: getAlerts };
 })();

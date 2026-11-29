@@ -48,19 +48,36 @@ window.App.Screener = (function () {
   var presetCounts = {};    
 
   var SORT_OPTIONS = [
-    { v: 'marketCap_desc', label: 'Marktkapitalisierung (Höchste)' },
-    { v: 'change_desc', label: 'Tagesgewinner (%)' },
-    { v: 'change_asc', label: 'Tagesverlierer (%)' },
-    { v: 'name_asc', label: 'Name (A–Z)' },
-    { v: 'pe_asc', label: 'KGV (Niedrigste)' },
-    { v: 'upside_desc', label: 'Kursziel-Potenzial (Höchstes)' },
-    { v: 'upside_asc', label: 'Kursziel-Potenzial (Niedrigstes)' },
-    { v: 'rsi_asc', label: 'RSI (Niedrigster)' },
-    { v: 'dividend_desc', label: 'Dividendenrendite (Höchste)' },
-    { v: 'perf52w_desc', label: '52W-Performance (Beste)' },
-    { v: 'crv_desc', label: 'CRV (Bestes)' },
-    { v: 'stop_asc', label: 'Stop-Abstand (Kleinster)' }
+    { v: 'marketCap_desc', label: 'Größte Firmen zuerst', g: 'Allgemein' },
+    { v: 'name_asc', label: 'Name (A–Z)', g: 'Allgemein' },
+    { v: 'change_desc', label: 'Tagesgewinner', g: 'Kurs & Trend' },
+    { v: 'change_asc', label: 'Tagesverlierer', g: 'Kurs & Trend' },
+    { v: 'perf52w_desc', label: 'Beste Entwicklung 1 Jahr', g: 'Kurs & Trend' },
+    { v: 'rsi_asc', label: 'Am stärksten überverkauft (RSI)', g: 'Kurs & Trend' },
+    { v: 'pe_asc', label: 'Günstigstes KGV', g: 'Bewertung' },
+    { v: 'dividend_desc', label: 'Höchste Dividende', g: 'Bewertung' },
+    { v: 'upside_desc', label: 'Größtes Kursziel-Potenzial', g: 'Bewertung' },
+    { v: 'upside_asc', label: 'Kleinstes Kursziel-Potenzial', g: 'Bewertung' },
+    { v: 'crv_desc', label: 'Bestes Chance/Risiko (CRV)', g: 'Risiko' },
+    { v: 'stop_asc', label: 'Engster Stop-Abstand', g: 'Risiko' }
   ];
+
+  /** Schnellfilter oben (immer sichtbar) und Gruppen im Filter-Sheet */
+  var QUICK = ['buy_the_dip', 'value', 'growth', 'high_dividend', 'forecast_up', 'golden_cross'];
+  var FILTER_GROUPS = [
+    { name: 'Bewertung & Qualität', ids: ['value', 'undervalued', 'quality', 'growth', 'earnings_growth', 'turnaround', 'high_dividend'] },
+    { name: 'Analysten & Nachrichten', ids: ['forecast_up', 'forecast_down', 'consensus_buy', 'consensus_sell', 'news_positive', 'news_negative', 'earnings_soon'] },
+    { name: 'Trend & Chart', ids: ['top_performer', 'golden_cross', 'death_cross', 'ema_up', 'ema_down', 'ema_trend', 'tech_bullish', 'tech_bearish', 'tech_double_top', 'tech_double_bottom', 'tech_squeeze'] },
+    { name: 'Rücksetzer & Risiko', ids: ['buy_the_dip', 'quality_selloff', 'oversold', 'recovery', 'bottom_base', 'bottom_knife', 'low_risk'] }
+  ];
+  function updateGroupBadges() {
+    document.querySelectorAll('[data-flt-group]').forEach(function (d) {
+      var ids = (d.getAttribute('data-flt-group') || '').split(',');
+      var n = ids.filter(function (id) { return isActive(id); }).length;
+      var b = d.querySelector('.flt-count');
+      if (b) { b.textContent = n + ' aktiv'; b.style.display = n ? '' : 'none'; }
+    });
+  }
 
   var PRESET_EXCLUSIVE = {
     forecast_up: 'forecast_down', forecast_down: 'forecast_up',
@@ -435,6 +452,10 @@ window.App.Screener = (function () {
     container.innerHTML = getTemplateHtml();
     var filterOpenBtn = document.getElementById('screener-filter-open');
     if (filterOpenBtn) filterOpenBtn.onclick = openSheet;
+    var moreFilters = document.getElementById('screener-more-filters');
+    if (moreFilters) moreFilters.onclick = openSheet;
+    var startHint = document.getElementById('screener-start-hint');
+    if (startHint) startHint.onclick = function () { window.App.Router.navigate('/strategies'); };
     var moreBtn = document.getElementById('screener-more-btn');
     if (moreBtn) moreBtn.onclick = openMoreActions;
     if (window.App.StrategyScanner) {
@@ -1033,6 +1054,7 @@ window.App.Screener = (function () {
     }
     mark(document.querySelectorAll('[data-preset]'), 'data-preset');
     mark(document.querySelectorAll('[data-sheet-preset]'), 'data-sheet-preset');
+    updateGroupBadges();
   }
 
   function togglePreset(p) {
@@ -1210,9 +1232,9 @@ window.App.Screener = (function () {
     var saved = loadSavedFilters();
     var f = saved.filter(function (x) { return x.id === id; })[0];
     if (!f) return;
-    if (!window.confirm('Gespeicherten Filter „' + f.name + '" löschen?')) return;
-    saveJson(SAVED_KEY, saved.filter(function (x) { return x.id !== id; }));
-    renderSavedRow();
+    window.App.UI.withUndo('Filter „' + f.name + '“ gelöscht', function () {
+      saveJson(SAVED_KEY, saved.filter(function (x) { return x.id !== id; }));
+    }, renderSavedRow);
   }
 
   function bindSavedAndExport() {
@@ -1296,9 +1318,10 @@ window.App.Screener = (function () {
 
     container.querySelectorAll('.alert-del').forEach(function (btn) {
       btn.onclick = function () {
-        if (!window.confirm('Alert löschen?')) return;
-        saveScreenerAlerts(loadScreenerAlerts().filter(function (a) { return a.id !== btn.getAttribute('data-id'); }));
-        renderScreenerAlerts();
+        var id = btn.getAttribute('data-id');
+        window.App.UI.withUndo('Filter-Alarm gelöscht', function () {
+          saveScreenerAlerts(loadScreenerAlerts().filter(function (a) { return a.id !== id; }));
+        }, renderScreenerAlerts);
       };
     });
   }
@@ -1377,24 +1400,46 @@ window.App.Screener = (function () {
 
   function getTemplateHtml() {
     var chips = '<button class="chip-btn' + (activePresets.length === 0 ? ' active' : '') + '" data-preset="all">Alle</button>';
+    // Oben nur Schnellfilter; weitere Filter erscheinen hier, sobald sie aktiv sind (CSS: .scr-extra)
     PRESETS.forEach(function (p) {
-      chips += '<button class="chip-btn' + (isActive(p.id) ? ' active' : '') + '" data-preset="' + p.id + '">' +
+      var extra = QUICK.indexOf(p.id) === -1;
+      chips += '<button class="chip-btn' + (extra ? ' scr-extra' : '') + (isActive(p.id) ? ' active' : '') + '" data-preset="' + p.id + '">' +
         p.chip + '<span data-count-for="' + p.id + '" style="font-size: 0.68rem; opacity: 0.75;"></span></button>';
     });
+    chips += '<button class="chip-btn" id="screener-more-filters">＋ Weitere Filter</button>';
 
-    var sortOptions = SORT_OPTIONS.map(function (o) {
-      return '<option value="' + o.v + '"' + (o.v === currentSort ? ' selected' : '') + '>' + o.label + '</option>';
-    }).join('');
+    var sortOptions = '', lastG = null;
+    SORT_OPTIONS.forEach(function (o) {
+      if (o.g !== lastG) { sortOptions += (lastG ? '</optgroup>' : '') + '<optgroup label="' + o.g + '">'; lastG = o.g; }
+      sortOptions += '<option value="' + o.v + '"' + (o.v === currentSort ? ' selected' : '') + '>' + o.label + '</option>';
+    });
+    sortOptions += '</optgroup>';
+
+    var byId = {};
+    PRESETS.forEach(function (p) { byId[p.id] = p; });
+    var grouped = {};
+    FILTER_GROUPS.forEach(function (g) { g.ids.forEach(function (id) { grouped[id] = 1; }); });
+    var groups = FILTER_GROUPS.map(function (g) { return { name: g.name, ids: g.ids.filter(function (id) { return byId[id]; }) }; });
+    var rest = PRESETS.filter(function (p) { return !grouped[p.id]; }).map(function (p) { return p.id; });
+    if (rest.length) groups.push({ name: 'Weitere', ids: rest });
 
     var sheetFilters = '';
-    PRESETS.forEach(function (p) {
-      sheetFilters += '<div style="padding: 8px 0; border-bottom: 1px solid var(--border-color);">' +
+    groups.forEach(function (g) {
+      var nAct = g.ids.filter(function (id) { return isActive(id); }).length;
+      sheetFilters += '<details class="flt-sheet-group" data-flt-group="' + g.ids.join(',') + '"' + (nAct ? ' open' : '') + '>' +
+        '<summary><span>' + g.name + ' <span style="font-weight:600;color:var(--text-dim);font-size:0.75rem;">(' + g.ids.length + ')</span></span>' +
+        '<span class="flt-count"' + (nAct ? '' : ' style="display:none;"') + '>' + nAct + ' aktiv</span></summary>';
+      g.ids.forEach(function (id) { sheetFilters += sheetItem(byId[id]); });
+      sheetFilters += '</details>';
+    });
+    function sheetItem(p) {
+      return '<div style="padding: 8px 0; border-bottom: 1px solid var(--border-color);">' +
         '<button class="chip-btn' + (isActive(p.id) ? ' active' : '') + '" data-sheet-preset="' + p.id + '">' +
           p.chip + '<span data-count-for="' + p.id + '" style="font-size: 0.68rem; opacity: 0.75;"></span></button>' +
         '<div style="font-size: 0.7rem; color: var(--text-dim); line-height: 1.4; margin-top: 5px;">' + esc(p.info()) + '</div>' +
         (/^ema_/.test(p.id) ? '<div class="ema-missing-note" style="display:none;font-size:0.7rem;color:var(--bearish);line-height:1.4;margin-top:4px;">⚠ Im aktuellen Datenstand fehlen die EMA-Kennzahlen. Starte die Daten-Pipeline (GitHub-Workflow) einmal neu, dann zeigt der Filter Treffer.</div>' : '') +
       '</div>';
-    });
+    }
 
     var peVal = sliderFilters.maxPe === null ? 80 : sliderFilters.maxPe;
     var perfVal = sliderFilters.minPerf === null ? -50 : sliderFilters.minPerf;
@@ -1422,6 +1467,8 @@ window.App.Screener = (function () {
           '</button>' +
         '</div>' +
 
+        ((window.App.UI && window.App.UI.isExpert && window.App.UI.isExpert()) ? '' :
+          '<button class="scr-start-hint" id="screener-start-hint" type="button"><span>🧭 <b>Unsicher, wo du anfangen sollst?</b> Fertige Strategien: Value, Dividende, Buy the Dip …</span><span aria-hidden="true">›</span></button>') +
         '<div class="horizontal-scroll-row">' + chips + '</div>' +
         '<div class="horizontal-scroll-row" id="screener-saved-row" style="display:none;"></div>' +
         '<div id="screener-active-summary"></div>' +
@@ -1454,8 +1501,9 @@ window.App.Screener = (function () {
         '</div>' +
         '<div style="font-size: 0.72rem; color: var(--text-muted); line-height: 1.5; margin-bottom: 6px;">Mehrere Filter kombinieren: Es müssen alle gewählten zutreffen. Die Zahl zeigt die Treffer im gesamten Universum. Kennzahlen von Yahoo Finance, Lücken möglich. Keine Anlageberatung.</div>' +
         '<div style="margin-bottom: 16px;">' + sheetFilters + '</div>' +
-        '<div class="sheet-header" style="margin-bottom: 10px;">' +
-          '<h3 style="font-size: 1.0rem; font-weight: 700;">Feinfilter</h3>' +
+        '<details class="flt-sheet-group"' + (sliderFilters.maxPe !== null || sliderFilters.minYield || sliderFilters.minPerf !== null || sliderFilters.minCrv !== null || sliderFilters.maxStop !== null ? ' open' : '') + '><summary><span>Feinfilter (Regler)</span></summary>' +
+        '<div class="sheet-header" style="margin:10px 0;">' +
+          '<span style="font-size:0.75rem;color:var(--text-muted);">KGV, Dividende, Entwicklung, CRV, Stop</span>' +
           '<button id="sheet-reset-btn" class="chip-btn" style="padding: 4px 10px;">Zurücksetzen</button>' +
         '</div>' +
         '<div class="filter-group">' +
@@ -1479,7 +1527,8 @@ window.App.Screener = (function () {
           '<input type="range" id="filter-slider-stop" class="range-slider" min="1" max="15" step="1" value="' + stopVal + '">' +
         '</div>' +
         '<div style="font-size: 0.7rem; color: var(--text-dim); margin-bottom: 10px;">Wirkt zusätzlich zu den Chips. Aktien ohne den jeweiligen Wert werden dann ausgeblendet.</div>' +
-        '<button id="sheet-apply-btn" class="btn-primary" style="margin-top: 4px;">Fertig</button>' +
+        '</details>' +
+        '<button id="sheet-apply-btn" class="btn-primary" style="margin-top: 12px;position:sticky;bottom:0;">Ergebnisse anzeigen</button>' +
       '</div>';
   }
 

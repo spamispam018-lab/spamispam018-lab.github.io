@@ -292,6 +292,21 @@ window.App.News = (function () {
     if (slotEl) newsSlot(ticker, slotEl, false);
     if (redditSlotEl) redditCardHtml(ticker, redditSlotEl);
   }
+  /** Kernaussage einer Nachrichten-Karte für den zugeklappten Kopf: Stimmung + neueste Schlagzeile. */
+  function domSummary(card) {
+    if (!card) return '';
+    var t = card.textContent || '';
+    var pos = /(\d+) positiv/.exec(t), neg = /(\d+) negativ/.exec(t), neu = /(\d+) neutral/.exec(t);
+    var first = card.querySelector('.news-row');
+    var head = first ? (first.textContent || '').replace(/\s+/g, ' ').trim() : '';
+    if (head.length > 60) head = head.slice(0, 58) + '…';
+    var parts = [];
+    if (pos || neg) parts.push((pos ? pos[1] : 0) + ' positiv, ' + (neg ? neg[1] : 0) + ' negativ' + (neu ? ', ' + neu[1] + ' neutral' : ''));
+    if (head) parts.push(head);
+    if (!parts.length && /Keine aktuellen Nachrichten/.test(t)) return 'Keine aktuellen Nachrichten';
+    return parts.join(' · ');
+  }
+
   function sectorCardHtml(sector) {
     loadSectors().then(function (all) {
       var el = document.getElementById('news-sector-slot');
@@ -299,7 +314,7 @@ window.App.News = (function () {
       el.innerHTML = card('Nachrichten · ' + sector, all && all[sector], true);
       // einklappbar wie die übrigen Markt-Karten
       if (window.App.UI && window.App.UI.foldCards) {
-        window.App.UI.foldCards(el, [{ id: 'mk-sector-news', title: 'Nachrichten', desc: sector }]);
+        window.App.UI.foldCards(el, [{ id: 'mk-sector-news', title: 'Nachrichten', desc: sector, summary: domSummary }]);
       }
     });
     return '<div id="news-sector-slot"></div>';
@@ -337,5 +352,5 @@ window.App.News = (function () {
   loadIndex(); loadSectors();
   return { cache: cache, loadIndex: loadIndex, loadSectors: loadSectors, loadTicker: loadTicker, loadReddit: loadReddit, loadRedditIndex: loadRedditIndex, redditMeta: redditMeta,
            fillTicker: fillTicker, sectorCardHtml: sectorCardHtml, redditCardHtml: redditCardHtml,
-           promptBlock: promptBlock, indexLine: indexLine, redditLine: redditLine };
+           promptBlock: promptBlock, indexLine: indexLine, redditLine: redditLine, domSummary: domSummary };
 })();

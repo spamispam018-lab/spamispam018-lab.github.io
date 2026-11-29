@@ -678,12 +678,34 @@ window.App.StockOverview = (function () {
    */
   var lastFinancials = null;
   var OV_FOLD = [
-    { title: 'Nachrichten', id: 'ov.news', desc: 'Schlagzeilen der letzten Tage mit Stimmung' },
-    { title: 'Reddit-Analyse', id: 'ov.reddit', desc: 'Erwähnungen und Stimmung bei Reddit' },
+    { title: 'Nachrichten', id: 'ov.news', desc: 'Schlagzeilen der letzten Tage mit Stimmung', summary: function (card) { return window.App.News && window.App.News.domSummary ? window.App.News.domSummary(card) : ''; } },
+    { title: 'Reddit-Analyse', id: 'ov.reddit', desc: 'Erwähnungen und Stimmung bei Reddit', summary: function (card) {
+      var t = (card.textContent || '').replace(/\s+/g, ' ');
+      var m = /(\d+)\s*Mentions/i.exec(t), sm = /Sentiment:?\s*(Bullish|Bearish|Neutral)/i.exec(t);
+      if (!m && !sm) return '';
+      return (m ? m[1] + ' Erwähnungen' : '') + (sm ? (m ? ' · ' : '') + ({ bullish: 'optimistisch', bearish: 'pessimistisch', neutral: 'neutral' })[sm[1].toLowerCase()] : '');
+    } },
     { title: '🇺🇸 US-Vorbörse', id: 'ov.premarket', label: 'US-Vorbörse', desc: 'Kurs vor US-Handelsbeginn im Vergleich zu Xetra' },
     { title: 'Größte Positionen', id: 'ov.holdings', desc: 'Die größten Werte im ETF' },
-    { title: 'Bewertungs- & Marktkennzahlen', id: 'ov.metrics', desc: 'KGV, Dividende, Marktwert und mehr' },
-    { title: 'Kursverlauf', id: 'ov.price', desc: 'Chart und Wertentwicklung nach Zeitraum', onOpen: function () { drawPriceChart(); } },
+    { title: 'Bewertungs- & Marktkennzahlen', id: 'ov.metrics', desc: 'KGV, Dividende, Marktwert und mehr', summary: function () {
+      var r = (currentStock && currentStock.ratios) || {}, F = window.App.Format, parts = [];
+      if (r.peTrailing > 0) parts.push('KGV ' + F.number(r.peTrailing, 1));
+      else if (r.peForward > 0) parts.push('Forward-KGV ' + F.number(r.peForward, 1));
+      if (r.dividendYield > 0) parts.push('Dividende ' + F.number(r.dividendYield, 2) + ' %');
+      if (r.beta != null && isFinite(r.beta)) parts.push('Beta ' + F.number(r.beta, 2));
+      return parts.join(' · ');
+    } },
+    { title: 'Kursverlauf', id: 'ov.price', desc: 'Chart und Wertentwicklung nach Zeitraum', onOpen: function () { drawPriceChart(); }, summary: function () {
+      var h = (currentStock && currentStock.chartHistory) || [];
+      if (h.length < 30) return '';
+      var last = h[h.length - 1], d = new Date(String(last.date).slice(0, 10) + 'T00:00:00');
+      d.setFullYear(d.getFullYear() - 1);
+      var cut = d.toISOString().slice(0, 10), ref = null;
+      for (var i = 0; i < h.length; i++) { if (String(h[i].date).slice(0, 10) >= cut) { ref = h[i]; break; } }
+      if (!ref || !(ref.close > 0)) return '';
+      var v = (last.close / ref.close - 1) * 100;
+      return '1 Jahr: ' + (v >= 0 ? '+' : '') + window.App.Format.number(v, 1) + ' %';
+    } },
     { title: 'Insider Activity', id: 'ov.insider', label: 'Insider-Aktivität', desc: 'Käufe und Verkäufe des Managements' },
     { title: 'Financials Trend', id: 'ov.financials', label: 'Finanzentwicklung', desc: 'Umsatz und Gewinn nach Quartalen', onOpen: function () { if (lastFinancials) drawFinancialsChart(lastFinancials); } }
   ];

@@ -409,11 +409,9 @@ window.App.Portfolio = (function () {
 
     container.querySelectorAll('.pf-tx-del').forEach(function (btn) {
       btn.onclick = function () {
-        if (!confirm('Transaktion löschen?')) return;
         var id = btn.getAttribute('data-id');
         if (editingTxId === id) editingTxId = null;
-        window.App.Transactions.remove(id);
-        initView();
+        window.App.UI.withUndo('Transaktion gelöscht', function () { window.App.Transactions.remove(id); }, initView);
       };
     });
 

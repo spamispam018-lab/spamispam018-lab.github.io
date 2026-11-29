@@ -96,6 +96,63 @@
    * Bereiche und Karten. `bare` = ohne Klapp-Rahmen (Hauptinhalt des Bereichs),
    * `expert` = nur im Experten-Modus sichtbar.
    */
+  /* ---------- Kernaussagen für zugeklappte Karten (aus den Aktiendaten, ohne die Karte zu rendern) ---------- */
+  function fmtN(v, d) { return App.Format.number(v, d); }
+  var SUM = {
+    options: function (s) {
+      var o = s.options && s.options.summary;
+      if (!o || o.putCallRatio == null) return '';
+      var p = o.putCallRatio;
+      return 'Put/Call ' + fmtN(p, 2) + ' · ' + (p < 0.7 ? 'eher optimistisch' : p > 1 ? 'eher ängstlich' : 'ausgeglichen');
+    },
+    analyst: function (s) {
+      var a = s.analysts || {}, t = a.targets || {}, px = (s.quote || {}).price;
+      var b = (a.recommendations && a.recommendations.breakdown) || null, n = 0, buy = 0;
+      if (b) { n = (b.strongBuy || 0) + (b.buy || 0) + (b.hold || 0) + (b.sell || 0) + (b.strongSell || 0); buy = (b.strongBuy || 0) + (b.buy || 0); }
+      var parts = [];
+      if (t.mean > 0 && px > 0) { var up = (t.mean / px - 1) * 100; parts.push('Ø-Kursziel ' + (up >= 0 ? '+' : '') + fmtN(up, 0) + ' %'); }
+      if (n) parts.push(buy + ' von ' + n + ' raten zum Kauf');
+      return parts.join(' · ');
+    },
+    insider: function (s) {
+      var tr = ((s.insider || {}).trades) || [];
+      if (!tr.length) return '';
+      var cut = new Date(); cut.setDate(cut.getDate() - 180);
+      var c = cut.toISOString().slice(0, 10), buys = 0, sells = 0;
+      tr.forEach(function (t) { if (String(t.date || '').slice(0, 10) >= c) { if (t.type === 'Buy') buys++; else if (t.type === 'Sell') sells++; } });
+      if (!buys && !sells) return 'Keine Insider-Geschäfte in 6 Monaten';
+      return buys + (buys === 1 ? ' Kauf' : ' Käufe') + ', ' + sells + (sells === 1 ? ' Verkauf' : ' Verkäufe') + ' in 6 Monaten';
+    },
+    institutional: function (s) {
+      var sm = (s.institutional || {}).summary || {};
+      return sm.institutionalPercent != null ? fmtN(sm.institutionalPercent > 1 ? sm.institutionalPercent : sm.institutionalPercent * 100, 0) + ' % bei Institutionen' : '';
+    },
+    financials: function (s) {
+      var r = s.ratios || {}, parts = [];
+      if (r.revenueGrowth != null && isFinite(r.revenueGrowth)) parts.push('Umsatz ' + (r.revenueGrowth >= 0 ? '+' : '') + fmtN(Math.abs(r.revenueGrowth) < 5 ? r.revenueGrowth * 100 : r.revenueGrowth, 0) + ' %');
+      if (r.profitMargins != null && isFinite(r.profitMargins)) parts.push('Nettomarge ' + fmtN(Math.abs(r.profitMargins) < 5 ? r.profitMargins * 100 : r.profitMargins, 0) + ' %');
+      return parts.join(' · ');
+    },
+    risk: function (s) {
+      var h = s.chartHistory || [], c = h.map(function (p) { return Number(p.close); }).filter(function (v) { return v > 0; }).slice(-253);
+      if (c.length < 60) return '';
+      var r = [], i, peak = c[0], dd = 0;
+      for (i = 1; i < c.length; i++) r.push(Math.log(c[i] / c[i - 1]));
+      var m = r.reduce(function (a, b) { return a + b; }, 0) / r.length;
+      var v = Math.sqrt(r.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (r.length - 1) * 252) * 100;
+      for (i = 0; i < c.length; i++) { if (c[i] > peak) peak = c[i]; dd = Math.min(dd, c[i] / peak - 1); }
+      return 'Schwankung ' + fmtN(v, 0) + ' % p. a. (' + (v < 20 ? 'ruhig' : v < 35 ? 'mittel' : 'hoch') + ') · größter Rückgang 1 J ' + fmtN(dd * 100, 0) + ' %';
+    },
+    strategy: function (s) {
+      var S = App.SavedStrategy, cfg = S && S.get(s.ticker || detail.ticker);
+      return cfg ? 'Gespeichert: ' + S.label(cfg) : 'Noch keine Strategie gespeichert – beste automatisch finden';
+    }
+  };
+
+  /**
+   * Bereiche und Karten. `bare` = ohne Klapp-Rahmen (Hauptinhalt des Bereichs),
+   * `expert` = nur in der Profi-Ansicht sichtbar. Gruppiert nach den Fragen, die man sich stellt.
+   */
   var SECTIONS = [
     { id: 'ueberblick', label: 'Überblick', cards: [
       { id: 'overview', bare: true, render: function (el, s) { App.StockOverview.render(el, s); } },
@@ -103,30 +160,34 @@
     ] },
     { id: 'chart', label: 'Chart', cards: [
       { id: 'chart', bare: true, render: function (el, s) { App.StockChart.render(el, s); } },
-      { id: 'options', title: 'Optionen', desc: 'Optionskette und Put/Call-Verhältnis', expert: true, render: function (el, s) { App.StockOptions.render(el, s); } }
+      { id: 'options', title: 'Optionen', desc: 'Optionskette und Put/Call-Verhältnis', expert: true, summary: SUM.options, render: function (el, s) { App.StockOptions.render(el, s); } }
     ] },
-    { id: 'fundamental', label: 'Fundamental', cards: [
-      { id: 'financials', title: 'Finanzzahlen', desc: 'Umsatz, Gewinn, Margen und Cashflow', render: function (el, s) { App.StockFinancials.render(el, s); } },
-      { id: 'fairvalue', title: 'Fairer Wert', desc: 'DCF und Multiplikatoren-Bewertung', render: function (el, s) { App.StockFairValue.render(el, s); } },
-      { id: 'analyst', title: 'Analysten', desc: 'Kursziele und Empfehlungen', render: function (el, s) { App.StockAnalyst.render(el, s); } },
+    { id: 'fundamental', label: 'Bewertung', cards: [
+      { id: 'financials', title: 'Finanzzahlen', desc: 'Umsatz, Gewinn, Margen und Cashflow', summary: SUM.financials, render: function (el, s) { App.StockFinancials.render(el, s); } },
+      { id: 'fairvalue', title: 'Fairer Wert', desc: 'Was ist die Aktie wert? DCF und Vergleichszahlen', render: function (el, s) { App.StockFairValue.render(el, s); } },
+      { id: 'analyst', title: 'Analysten', desc: 'Kursziele und Empfehlungen', summary: SUM.analyst, render: function (el, s) { App.StockAnalyst.render(el, s); } },
       { id: 'peers', title: 'Wettbewerber', desc: 'Kennzahlen im Branchenvergleich', render: function (el, s) { App.StockPeers.render(el, s); } }
     ] },
-    { id: 'eigentuemer', label: 'Eigentümer', cards: [
-      { id: 'insider', title: 'Insider', desc: 'Käufe und Verkäufe des Managements', render: function (el, s) { App.StockInsider.render(el, s); } },
-      { id: 'institutional', title: 'Institutionen', desc: 'Größte institutionelle Anleger', expert: true, render: function (el, s) { App.StockInstitutional.render(el, s); } }
+    { id: 'eigentuemer', label: 'Wer kauft?', cards: [
+      { id: 'insider', title: 'Insider', desc: 'Käufe und Verkäufe des Managements', summary: SUM.insider, render: function (el, s) { App.StockInsider.render(el, s); } },
+      { id: 'institutional', title: 'Institutionen', desc: 'Größte institutionelle Anleger', expert: true, summary: SUM.institutional, render: function (el, s) { App.StockInstitutional.render(el, s); } }
     ] },
-    { id: 'risiko', label: 'Risiko & Strategie', cards: [
-      { id: 'risk', title: 'Risiko', desc: 'Volatilität, maximaler Verlust, Beta', render: function (el, s) { App.StockRisk.render(el, s); } },
-      { id: 'strategy', title: 'Handelsstrategie', desc: 'Signal, automatische Suche und Backtest', render: function (el, s) { App.StockStrategy.render(el, s); } },
+    { id: 'risiko', label: 'Risiko', cards: [
+      { id: 'rr', title: 'Chance/Risiko (Risk/Reward)', desc: 'Kursziel, Stop und Volumen auf einen Blick', render: function (el, s) { App.ChartAnalyse.mountRR(el, s); } },
+      { id: 'risk', title: 'Risiko-Kennzahlen', desc: 'Schwankung, größter Rückgang, Beta', summary: SUM.risk, render: function (el, s) { App.StockRisk.render(el, s); } }
+    ] },
+    { id: 'strategie', label: 'Strategie', cards: [
+      { id: 'strategy', title: 'Kaufen oder warten?', desc: 'Signal, beste Strategie finden und Backtest', summary: SUM.strategy, render: function (el, s) { App.StockStrategy.render(el, s); } },
       { id: 'live', title: 'Intraday-Signale', desc: 'Strategie mit heutigem Kursverlauf (für Profis)', render: function (el, s) { App.StockLive.render(el, s); } }
-    ] },
-    { id: 'riskreward', label: 'Risk/Reward', cards: [
-      { id: 'rr', bare: true, render: function (el, s) { App.ChartAnalyse.mountRR(el, s); } }
     ] }
   ];
 
+  /** Alte Bereichs-Links weiterhin gültig */
+  var SECTION_ALIAS = { riskreward: 'rr', overview: 'ueberblick', bewertung: 'fundamental' };
+
   function findSection(tab) {
     var sec = null, card = null;
+    if (SECTION_ALIAS[tab]) tab = SECTION_ALIAS[tab];
     SECTIONS.forEach(function (s) {
       if (s.id === tab) sec = s;
       s.cards.forEach(function (c) { if (c.id === tab) { sec = s; card = c; } });
@@ -204,9 +265,10 @@
               '</div>' +
               '<div id="stock-header-change" class="badge-pill ' + chgCls + '">' + sign + App.Format.number(quote.changePercent, 2) + ' %</div>' +
             '</div>' +
+            '<div class="dt-glance" id="dt-glance" aria-label="Auf einen Blick"></div>' +
 
             '<div class="dt-actions">' +
-              '<button class="dt-action' + (isStarred ? ' active' : '') + '" id="dt-act-star" aria-pressed="' + isStarred + '">' + iconStar() + '<span>Merken</span></button>' +
+              '<button class="dt-action' + (isStarred ? ' active' : '') + '" id="dt-act-star" aria-pressed="' + isStarred + '">' + iconStar() + '<span>Watchlist</span></button>' +
               '<button class="dt-action" id="dt-act-alarm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg><span>Alarm</span></button>' +
               '<button class="dt-action" id="dt-act-compare"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M17 4v16M3 8h8M13 16h8"/></svg><span>Vergleich</span></button>' +
               '<button class="dt-action" id="dt-act-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Notiz</span></button>' +
@@ -225,6 +287,7 @@
 
         container.innerHTML = html;
         bindActions(ticker);
+        renderGlance(ticker, stock);
 
         container.querySelectorAll('[data-dt-section]').forEach(function (btn) {
           btn.onclick = function () {
@@ -247,12 +310,94 @@
       });
   }
 
+  /**
+   * „Auf einen Blick“: Score, Signal der gespeicherten Strategie, Kursziel-Potenzial, Risiko.
+   * Jeder Chip springt direkt zur passenden Karte.
+   */
+  function renderGlance(ticker, stock) {
+    var box = document.getElementById('dt-glance');
+    if (!box) return;
+    var chips = { score: null, sig: null, target: null, risk: null };
+    function chip(cls, text, go, title) {
+      return '<button type="button" class="dt-chip ' + cls + '" data-glance="' + go + '"' + (title ? ' title="' + esc(title) + '"' : '') + '>' + esc(text) + '</button>';
+    }
+    function paint() {
+      if (detail.ticker !== ticker) return;
+      box.innerHTML = [chips.score, chips.sig, chips.target, chips.risk].filter(Boolean).join('');
+      box.querySelectorAll('[data-glance]').forEach(function (b) {
+        b.onclick = function () { App.Router.navigate('/stock/' + ticker + '/' + b.getAttribute('data-glance')); };
+      });
+    }
+    // Kursziel
+    var t = ((stock.analysts || {}).targets || {}).mean, px = (stock.quote || {}).price;
+    if (t > 0 && px > 0) {
+      var up = (t / px - 1) * 100;
+      chips.target = chip(up >= 15 ? 'good' : up >= 0 ? '' : 'bad', 'Kursziel ' + (up >= 0 ? '+' : '') + App.Format.number(up, 0) + ' %', 'analyst', 'Abstand zum Ø-Kursziel der Analysten');
+    }
+    // Risiko
+    var rs = SUM.risk(stock), m = /Schwankung (\d+)/.exec(rs || '');
+    if (m) {
+      var v = Number(m[1]);
+      chips.risk = chip(v < 20 ? 'good' : v < 35 ? 'warn' : 'bad', 'Risiko ' + (v < 20 ? 'niedrig' : v < 35 ? 'mittel' : 'hoch'), 'risk', rs);
+    }
+    // Strategie
+    var S = App.SavedStrategy;
+    if (S && S.get(ticker)) {
+      chips.sig = chip('muted', 'Strategie: …', 'strategy');
+      S.signal(ticker).then(function (sg) {
+        if (!sg || sg.error) { chips.sig = chip('muted', 'Strategie: keine Daten', 'strategy'); paint(); return; }
+        var txt = { buy: 'Kaufen', sell: 'Verkaufen', hold: 'Halten', out: 'Abwarten' }[sg.action] || '–';
+        var cls = sg.action === 'buy' || sg.action === 'hold' ? 'good' : sg.action === 'sell' ? 'bad' : 'muted';
+        chips.sig = chip(cls, 'Strategie: ' + txt + (sg.provisional ? '*' : ''), 'strategy', S.label(sg.cfg));
+        paint();
+      }).catch(function () {});
+    } else {
+      chips.sig = chip('muted', 'Kaufen oder warten? Strategie finden', 'strategy');
+    }
+    // Score
+    if (App.Score && App.Score.calculateTotalScoreAsync) {
+      App.Score.calculateTotalScoreAsync(stock).then(function (sd) {
+        if (!sd || sd.score100 == null) return;
+        var sc = sd.score100;
+        chips.score = chip(sc >= 65 ? 'good' : sc >= 45 ? 'warn' : 'bad', 'Score ' + sc + ' · ' + (sc >= 65 ? 'stark' : sc >= 45 ? 'gemischt' : 'schwach'), 'score');
+        paint();
+      }).catch(function () {});
+    }
+    paint();
+  }
+
+  /** Langes Drücken auf den Kurs: Alarm bei genau diesem Kurs anlegen. */
+  function bindPriceAlarm(ticker) {
+    var el = document.getElementById('stock-header-price');
+    if (!el) return;
+    el.title = 'Lange drücken: Alarm bei diesem Kurs';
+    el.style.cursor = 'pointer';
+    var tmr = null;
+    var go = function () {
+      var q = (detail.stock && detail.stock.quote) || {};
+      App.Router.navigate('/watchlist/alerts');
+      App.UI.prefill({ 'al-in-ticker': ticker, 'al-in-target': q.price ? String(Math.round(q.price * 100) / 100) : '' }, 'al-in-target');
+    };
+    el.addEventListener('pointerdown', function () { clearTimeout(tmr); tmr = setTimeout(function () { tmr = null; if (navigator.vibrate) navigator.vibrate(20); go(); }, 550); });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach(function (ev) { el.addEventListener(ev, function () { clearTimeout(tmr); }); });
+    el.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  }
+
   function bindActions(ticker) {
+    bindPriceAlarm(ticker);
     var star = document.getElementById('dt-act-star');
     if (star) star.onclick = function () {
-      var on = App.Data.toggleWatchlist(ticker);
-      star.classList.toggle('active', on);
-      star.setAttribute('aria-pressed', on);
+      var sync = function () {
+        var on = App.Data.isWatchlisted(ticker);
+        star.classList.toggle('active', on);
+        star.setAttribute('aria-pressed', on);
+      };
+      if (App.Data.isWatchlisted(ticker)) {
+        App.UI.withUndo(ticker + ' aus der Watchlist entfernt', function () { App.Data.toggleWatchlist(ticker); }, sync);
+      } else {
+        App.Data.toggleWatchlist(ticker); sync();
+        App.UI.toast(ticker + ' zur Watchlist hinzugefügt');
+      }
     };
     var alarm = document.getElementById('dt-act-alarm');
     if (alarm) alarm.onclick = function () {
@@ -329,7 +474,7 @@
       wrap.id = 'dt-card-' + card.id;
       wrap.innerHTML =
         '<button class="dt-card-head" aria-expanded="' + isOpen + '">' +
-          '<span><span class="dt-card-title">' + esc(card.title) + '</span><span class="dt-card-desc">' + esc(card.desc) + '</span></span>' +
+          '<span><span class="dt-card-title">' + esc(card.title) + '</span><span class="dt-card-desc">' + esc(cardDesc(card, stock)) + '</span></span>' +
           '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>' +
         '</button>' +
         '<div class="dt-card-body"></div>';
@@ -350,7 +495,7 @@
     if (hidden > 0) {
       var more = document.createElement('button');
       more.className = 'dt-more-btn';
-      more.textContent = hidden === 1 ? '1 weitere Analyse einblenden (Experten-Modus)' : hidden + ' weitere Analysen einblenden (Experten-Modus)';
+      more.textContent = hidden === 1 ? '1 weitere Analyse einblenden (Profi-Ansicht)' : hidden + ' weitere Analysen einblenden (Profi-Ansicht)';
       more.onclick = function () { App.UI.setExpert(true); };
       area.appendChild(more);
     }
@@ -366,6 +511,11 @@
         window.scrollTo({ top: Math.max(0, window.scrollY + bar.getBoundingClientRect().top - 56), behavior: 'auto' });
       }
     }
+  }
+
+  function cardDesc(card, stock) {
+    if (!card.summary) return card.desc || '';
+    try { return card.summary(stock) || card.desc || ''; } catch (e) { return card.desc || ''; }
   }
 
   function safeRender(card, el, stock) {
@@ -456,6 +606,7 @@
 
     App.Router.init();
 
+    if (App.UI.maybeOnboard) setTimeout(App.UI.maybeOnboard, 600);
     if (App.Alerts) App.Alerts.startPolling();
     if (App.Transactions) App.Transactions.migrateOldPortfolio();
     if (App.Screener && App.Screener.checkScreenerAlerts) App.Screener.checkScreenerAlerts();

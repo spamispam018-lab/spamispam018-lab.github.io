@@ -31,6 +31,11 @@ window.App.StockStrategy = (function () {
     { key: '3M', label: '3 M.', days: 91 }
   ];
 
+  /** Einstellungen offen? Profi-Ansicht: standardmäßig offen, sonst zu; danach gilt die Wahl des Nutzers. */
+  function setOpenNow() {
+    if (state.setOpen != null) return state.setOpen;
+    return !!(window.App.UI && window.App.UI.isExpert && window.App.UI.isExpert());
+  }
   var state = { type: 'sma_cross', params: {}, period: 'MAX', view: 'ALL', fee: 0.1, helpOpen: false, bestWin: '30p', collapsed: { search: false, best: false, wf: false },
     risk: { stop: 0, trail: 0, target: 0, market: 'none', volTarget: 0 }, heat: 'excess',
     objective: 'sharpe', ddCap: 20, wfMode: 'single', tab: 'auto', wfTrain: 'auto', wfTest: 'auto' };
@@ -84,9 +89,9 @@ window.App.StockStrategy = (function () {
     total: { title: 'Gesamtrendite', text: 'Der Gewinn oder Verlust über den ganzen gewählten Zeitraum, nach Kosten.' },
     cagr: { title: 'Rendite p. a. (CAGR)', text: 'Die Gesamtrendite auf ein Jahr umgerechnet (mit Zinseszins), damit sich verschieden lange Zeiträume vergleichen lassen.' },
     vol: { title: 'Volatilität p. a.', text: 'Wie stark der Wert der Strategie schwankt (Standardabweichung der Tagesrenditen, aufs Jahr hochgerechnet). Zeiten in Cash dämpfen sie.' },
-    maxdd: { title: 'Max. Drawdown', text: 'Der größte Rückgang vom bisherigen Höchststand bis zum folgenden Tief. Er zeigt, wie viel Durchhaltevermögen die Strategie verlangt hätte. Ein Minus von 30 % braucht +43 %, um wieder auszugleichen.' },
-    sharpe: { title: 'Sharpe Ratio', text: 'Überrendite gegenüber 2 % Zins je Einheit Schwankung. Unter 0: schlechter als Zinsen; um 0,5: mäßig; ab 1: gut. Nur historisch und bei kurzen Zeiträumen wenig belastbar.' },
-    calmar: { title: 'Calmar Ratio', text: 'Rendite p. a. geteilt durch den größten Rückgang. Je höher, desto mehr Ertrag pro ertragenem Verlust.' },
+    maxdd: { title: 'Größter Rückgang (Max. Drawdown)', text: 'Der größte Rückgang vom bisherigen Höchststand bis zum folgenden Tief. Er zeigt, wie viel Durchhaltevermögen die Strategie verlangt hätte. Ein Minus von 30 % braucht +43 %, um wieder auszugleichen.' },
+    sharpe: { title: 'Rendite je Risiko (Sharpe)', text: 'Überrendite gegenüber 2 % Zins je Einheit Schwankung. Unter 0: schlechter als Zinsen; um 0,5: mäßig; ab 1: gut. Nur historisch und bei kurzen Zeiträumen wenig belastbar.' },
+    calmar: { title: 'Rendite je Rückgang (Calmar)', text: 'Rendite p. a. geteilt durch den größten Rückgang. Je höher, desto mehr Ertrag pro ertragenem Verlust.' },
     exposure: { title: 'Zeit investiert', text: 'Anteil der Handelstage mit Position. Eine Strategie, die nur halb so lange investiert war und ähnlich viel verdient hat, hat das mit weniger Marktrisiko geschafft.' },
     trades: { title: 'Anzahl Trades', text: 'Wie oft gekauft und wieder verkauft wurde. Bei unter etwa 10 Trades ist das Ergebnis eher Zufall als Beleg.' },
     winrate: { title: 'Trefferquote', text: 'Anteil der Trades mit Gewinn. Allein wenig aussagekräftig: Trendfolger gewinnen oft nur in 35–45 % der Trades, dafür mit großen Gewinnen; Gegenstrategien gewinnen oft häufig, aber klein.' },
@@ -174,14 +179,14 @@ window.App.StockStrategy = (function () {
     var prof = profileOf();
     var html = '' +
       '<div id="bt-saved"></div>' +
-      '<div style="display:flex;gap:6px;margin:4px 0 12px;">' + tab('auto', 'Automatisch') + tab('manual', 'Selbst testen') + tab('pro', 'Profi') + '</div>' +
+      '<div style="display:flex;gap:6px;margin:4px 0 12px;">' + tab('auto', 'Beste finden') + tab('manual', 'Selbst testen') + tab('pro', 'Profi-Werkzeuge') + '</div>' +
 
       // ---------- Einstellungen (eine Zeile, aufklappbar) ----------
       '<div class="card" style="padding:10px 14px;">' +
         '<div id="bt-set-toggle" style="display:flex;align-items:center;gap:8px;cursor:pointer;">' +
           '<span id="bt-set-sum" style="flex:1;min-width:0;font-size:0.76rem;color:var(--text-muted);line-height:1.4;"></span>' +
-          '<span style="font-size:0.74rem;font-weight:700;white-space:nowrap;">⚙ Einstellungen <span id="bt-set-arrow">▾</span></span></div>' +
-        '<div id="bt-settings" style="display:none;margin-top:12px;flex-direction:column;gap:10px;">' +
+          '<span style="font-size:0.74rem;font-weight:700;white-space:nowrap;">⚙ Einstellungen <span id="bt-set-arrow">' + (setOpenNow() ? '▴' : '▾') + '</span></span></div>' +
+        '<div id="bt-settings" style="display:' + (setOpenNow() ? 'flex' : 'none') + ';margin-top:12px;flex-direction:column;gap:10px;">' +
           '<div><div style="font-size:0.72rem;color:var(--text-dim);margin-bottom:4px;">Zeitraum</div>' +
             '<div class="horizontal-scroll-row" style="margin-bottom:0;padding-bottom:0;">' + chips + '</div></div>' +
           '<div><div style="font-size:0.72rem;color:var(--text-dim);margin-bottom:4px;">Kursdaten</div>' +
@@ -196,7 +201,7 @@ window.App.StockStrategy = (function () {
           '<div><label for="bt-obj" style="font-size:0.72rem;color:var(--text-dim);">„Beste“ Strategie auswählen nach</label>' +
             '<div style="display:flex;gap:8px;margin-top:4px;">' +
               '<select id="bt-obj" class="sort-select" style="flex:1;">' +
-                [['sharpe', 'Sharpe – Rendite je Schwankung'], ['sortino', 'Sortino – Rendite je Verlustschwankung'], ['calmar', 'Calmar – Rendite je Drawdown'], ['total', 'Höchste Rendite'], ['ddcap', 'Höchste Rendite mit Drawdown-Grenze']]
+                [['sharpe', 'Rendite je Risiko (Sharpe)'], ['sortino', 'Rendite je Verlustrisiko (Sortino)'], ['calmar', 'Rendite je Rückgang (Calmar)'], ['total', 'Höchste Rendite'], ['ddcap', 'Höchste Rendite mit Rückgangs-Grenze']]
                   .map(function (o) { return '<option value="' + o[0] + '"' + (state.objective === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' +
               '<input id="bt-ddcap" class="search-input" type="number" min="5" max="80" step="1" inputmode="decimal" value="' + state.ddCap + '" title="Größter erlaubter Drawdown in %" style="width:80px;padding-left:10px;' + (state.objective === 'ddcap' ? '' : 'display:none;') + '"></div>' +
             '<div id="bt-ddcap-note" style="font-size:0.7rem;color:var(--text-dim);margin-top:4px;' + (state.objective === 'ddcap' ? '' : 'display:none;') + '">Feld rechts: größter erlaubter Rückgang in %.</div></div>' +
@@ -258,7 +263,7 @@ window.App.StockStrategy = (function () {
         '<div class="card"><div style="display:flex;flex-direction:column;gap:8px;">' +
           '<div style="font-size:0.74rem;color:var(--text-muted);line-height:1.45;">Werkzeuge für die gerade im Reiter „Selbst testen“ gewählte Strategie: <b id="bt-pro-strat"></b></div>' +
           proBtn('bt-search-btn', 'Robustheit', 'Parameter-Suche mit Farbkarte') +
-          proBtn('bt-wf-btn', 'Walk-Forward-Test', 'Rollierend ohne Blick in die Zukunft, auch als Ensemble') +
+          proBtn('bt-wf-btn', 'Realitätstest (Walk-Forward)', 'Rollierend ohne Blick in die Zukunft, auch als Mehrheit der 3 besten') +
           proBtn('bt-best-btn', 'Strategien vergleichen', 'Alle Strategien mit Testzeitraum, z. B. seit 1. Januar') +
           proBtn('bt-live-btn', 'Intraday-Signale', 'Signal mit heutigem Kursverlauf') +
         '</div></div>' +
@@ -330,6 +335,7 @@ window.App.StockStrategy = (function () {
     container.__updSettings = updSettings;
     container.querySelector('#bt-set-toggle').onclick = function () {
       var box = container.querySelector('#bt-settings'), open = box.style.display === 'none';
+      state.setOpen = open;
       box.style.display = open ? 'flex' : 'none';
       container.querySelector('#bt-set-arrow').textContent = open ? '▴' : '▾';
     };
@@ -485,9 +491,9 @@ window.App.StockStrategy = (function () {
               (res.skipped ? ' <span style="color:var(--text-dim);">' + res.skipped + ' Kombinationen ohne Trade wurden ausgelassen.</span>' : '') +
             '</div>' +
             '<div class="horizontal-scroll-row" style="margin-bottom:10px;"><span style="font-size:0.72rem;color:var(--text-dim);align-self:center;white-space:nowrap;">Sortieren:</span>' +
-              chip('total', 'Rendite') + chip('sharpe', 'Sharpe') + chip('dd', 'Kleinster Drawdown') + chip('robust', 'Robustheit') + '</div>' +
+              chip('total', 'Rendite') + chip('sharpe', 'Sharpe') + chip('dd', 'Kleinster Rückgang') + chip('robust', 'Robustheit') + '</div>' +
             '<div style="font-size:0.7rem;color:var(--text-dim);margin-bottom:6px;">Parameter: ' + def.params.map(function (d) { return esc(d.label); }).join(' / ') + ' · Zeile antippen, um sie zu übernehmen</div>' +
-            '<div class="table-responsive-wrapper"><table class="data-table compact"><thead><tr><th>Parameter</th><th style="text-align:right;">Rendite</th><th style="text-align:right;">Max. DD</th><th style="text-align:center;" title="Schlägt Buy &amp; Hold in der 1. / 2. Zeitraum-Hälfte">Hälften</th></tr></thead><tbody>' +
+            '<div class="table-responsive-wrapper"><table class="data-table compact"><thead><tr><th>Parameter</th><th style="text-align:right;">Rendite</th><th style="text-align:right;">Max. Rückgang</th><th style="text-align:center;" title="Schlägt Buy &amp; Hold in der 1. / 2. Zeitraum-Hälfte">Hälften</th></tr></thead><tbody>' +
             list.map(function (r, i) {
               return '<tr data-bt-pick="' + i + '" style="cursor:pointer;">' +
                 '<td><strong>' + esc(paramLabel(def, r.params)) + '</strong><div style="font-size:0.68rem;color:var(--text-dim);">' + r.trades + ' Trades · ' + pct(r.exposure, 0) + ' investiert</div></td>' +
@@ -627,12 +633,12 @@ window.App.StockStrategy = (function () {
         var seg = 'justify-content:center;min-width:0;border-radius:14px;white-space:normal;text-align:center;height:auto;min-height:40px;padding:6px 8px;';
         var modeChips = '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:8px;">' +
           '<button class="chip-btn ' + (!ens ? 'active' : '') + '" data-bt-wfm="single" style="' + seg + '">Einzelne Strategie</button>' +
-          '<button class="chip-btn ' + (ens ? 'active' : '') + '" data-bt-wfm="ensemble" style="' + seg + '">Ensemble (Top 3)</button></div>';
+          '<button class="chip-btn ' + (ens ? 'active' : '') + '" data-bt-wfm="ensemble" style="' + seg + '">Mehrheit der 3 besten</button></div>';
         var trainChips = modeChips + '<div class="horizontal-scroll-row" style="margin-bottom:10px;gap:6px;"><span style="font-size:0.72rem;color:var(--text-dim);align-self:center;white-space:nowrap;">Training:</span>' +
           [['auto', 'Auto'], [0.5, '6 Mon.'], [1, '1 J.'], [2, '2 J.'], [3, '3 J.'], [5, '5 J.']].map(function (o) { return '<button class="chip-btn ' + (String(state.wfTrain) === String(o[0]) ? 'active' : '') + '" data-bt-wft="' + o[0] + '" style="flex-shrink:0;">' + o[1] + '</button>'; }).join('') + '</div>' +
           '<div style="font-size:0.7rem;color:var(--text-dim);margin:-4px 0 10px;">Fenster: ' + esc(win.label) + '</div>';
         var objLabel = (q.OBJECTIVES[state.objective] || {}).label + (state.objective === 'ddcap' ? ' (max. −' + state.ddCap + ' %)' : '');
-        var head = '<div class="card"><div class="card-header-dotted"><span class="card-title">Walk-Forward-Test</span><span class="period-tag">' + esc(ens ? 'Ensemble' : def.label) + ' · ' + esc(per.label) + '</span></div>' + trainChips;
+        var head = '<div class="card"><div class="card-header-dotted"><span class="card-title">Realitätstest (Walk-Forward)</span><span class="period-tag">' + esc(ens ? 'Mehrheit der 3 besten' : def.label) + ' · ' + esc(per.label) + '</span></div>' + trainChips;
         if (res.error) {
           box.innerHTML = head + '<div style="font-size:0.82rem;color:var(--text-dim);line-height:1.5;">' + esc(res.error) + ' Wähle einen längeren Zeitraum oder kürzeres Training.</div></div>';
         } else {
@@ -643,8 +649,8 @@ window.App.StockStrategy = (function () {
                 ? 'In jedem Testfenster (' + esc(win.testLabel) + ') wurden für <strong>alle Strategien</strong> die besten Parameter <strong>im Zeitraum davor (' + esc(win.trainLabel) + ')</strong> gesucht (nach ' + esc(objLabel) + '). Die 3 besten haben im Fenster gemeinsam gehandelt: investiert, wenn mindestens 2 von 3 ein Kaufsignal haben. '
                 : 'In jedem Testfenster (' + esc(win.testLabel) + ') wurden die Parameter nur <strong>im Zeitraum davor (' + esc(win.trainLabel) + ')</strong> gesucht (nach ' + esc(objLabel) + ') und dann im Fenster gehandelt. ') +
               'So entsteht ein Ergebnis ohne Blick in die Zukunft. ' +
-              'Über alle ' + res.windows.length + ' Testfenster: Strategie <strong style="color:' + tone(s.totalReturn) + ';">' + pct(s.totalReturn, 1, true) + '</strong> (' + pct(s.cagr, 1, true) + ' p. a., Max. DD ' + pct(s.maxDD, 1) + ', Sharpe ' + num(s.sharpe, 2) + '), ' +
-              'Buy &amp; Hold <strong style="color:' + tone(b.totalReturn) + ';">' + pct(b.totalReturn, 1, true) + '</strong> (' + pct(b.cagr, 1, true) + ' p. a., Max. DD ' + pct(b.maxDD, 1) + ', Sharpe ' + num(b.sharpe, 2) + '). ' +
+              'Über alle ' + res.windows.length + ' Testfenster: Strategie <strong style="color:' + tone(s.totalReturn) + ';">' + pct(s.totalReturn, 1, true) + '</strong> (' + pct(s.cagr, 1, true) + ' p. a., max. Rückgang ' + pct(s.maxDD, 1) + ', Sharpe ' + num(s.sharpe, 2) + '), ' +
+              'Buy &amp; Hold <strong style="color:' + tone(b.totalReturn) + ';">' + pct(b.totalReturn, 1, true) + '</strong> (' + pct(b.cagr, 1, true) + ' p. a., max. Rückgang ' + pct(b.maxDD, 1) + ', Sharpe ' + num(b.sharpe, 2) + '). ' +
               'Besser als Buy &amp; Hold in <strong>' + res.beatWindows + ' von ' + res.windows.length + '</strong> Fenstern.' +
               '<div style="margin-top:6px;font-weight:700;color:' + (diff >= 0 ? 'var(--bullish)' : (s.sharpe > b.sharpe ? '#f59e0b' : 'var(--bearish)')) + ';">' +
                 (diff >= 0 ? 'Die Regel hat sich auch ohne Rückschau-Optimierung behauptet.'
@@ -773,11 +779,11 @@ window.App.StockStrategy = (function () {
             '<div style="padding:10px 12px;background:var(--bg-tertiary);border-radius:var(--radius-sm);font-size:0.8rem;line-height:1.5;margin-bottom:12px;">' +
               '<div style="margin-bottom:8px;">' + headline + '</div>' +
               '<div style="color:var(--text-dim);">Die Parameter wurden nur auf den Daten bis ' + f.date(res.trainEnd) + ' gesucht. Bewertet wird <strong style="color:var(--text-main);">ausschließlich der Testzeitraum ' + f.date(res.testStart) + ' – ' + f.date(res.testEnd) + '</strong> (' + (recent ? 'Zeitfenster: ' + winLabel : 'letzte 30 %') + '), den die Suche nie gesehen hat. ' +
-              'Gegenüber Buy &amp; Hold (' + pct(bt.totalReturn, 1, true) + ', Max. DD ' + pct(bt.maxDD, 1) + ', Sharpe ' + num(bt.sharpe, 2) + ') waren im Test besser: Rendite ' + beatRet + ', Sharpe ' + beatSh + ', Drawdown ' + beatDD + ' von ' + res.rows.length + ' Strategien.</div>' +
+              'Gegenüber Buy &amp; Hold (' + pct(bt.totalReturn, 1, true) + ', max. Rückgang ' + pct(bt.maxDD, 1) + ', Sharpe ' + num(bt.sharpe, 2) + ') waren im Test besser: Rendite ' + beatRet + ', Sharpe ' + beatSh + ', Drawdown ' + beatDD + ' von ' + res.rows.length + ' Strategien.</div>' +
             '</div>' +
             (recent && bestDays(state.bestWin) <= 31 ? '<div style="padding:8px 12px;border:1px solid #f59e0b;border-radius:var(--radius-sm);font-size:0.76rem;line-height:1.45;margin-bottom:10px;"><strong>Sehr kurzer Zeitraum:</strong> In ' + res.days + (res.ppy >= 200 ? ' Handelstagen' : ' Wochen') + ' haben die meisten Strategien keinen oder nur einen Trade. Die Rangfolge ist dann überwiegend Zufall und sagt wenig über die Zukunft. Aussagekräftiger sind 6 Monate oder mehr.</div>' : '') +
             '<div class="horizontal-scroll-row" style="margin-bottom:10px;"><span style="font-size:0.72rem;color:var(--text-dim);align-self:center;white-space:nowrap;">Sortieren nach (Test):</span>' +
-              chip('sharpe', 'Sharpe') + chip('total', 'Rendite') + chip('dd', 'Kleinster Drawdown') + '</div>' +
+              chip('sharpe', 'Sharpe') + chip('total', 'Rendite') + chip('dd', 'Kleinster Rückgang') + '</div>' +
             '<div style="font-size:0.7rem;color:var(--text-dim);margin-bottom:6px;">Zeile antippen, um Strategie und Parameter zu übernehmen</div>' +
             '<div class="table-responsive-wrapper"><table class="data-table compact"><thead><tr><th>Strategie</th><th style="text-align:right;">Test-Rendite</th><th style="text-align:right;">Test-DD</th><th style="text-align:right;" title="Sharpe im Training → im Test">Sharpe</th></tr></thead><tbody>' +
             '<tr style="opacity:0.8;"><td><strong>Buy &amp; Hold</strong><div style="font-size:0.68rem;color:var(--text-dim);">Vergleichsbasis</div></td>' +
@@ -994,7 +1000,7 @@ window.App.StockStrategy = (function () {
               ' (' + pct(s.totalReturn, 1, true) + ' vs. ' + pct(b.totalReturn, 1, true) + ').') +
         '</div>' +
         (state.type !== 'buyhold' ? metricsRow(manualMetrics) + checksHtml(manualChecks) +
-          '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:4px;">Walk-Forward prüfst du im Reiter „Profi“ – oder lass im Reiter „Automatisch“ alles auf einmal prüfen.</div>' +
+          '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:4px;">Den Realitätstest (Walk-Forward) findest du unter „Profi-Werkzeuge“ – oder lass unter „Beste finden“ alles auf einmal prüfen.</div>' +
           '<div style="display:flex;gap:8px;align-items:center;margin-top:10px;flex-wrap:wrap;">' +
             '<span class="period-tag" style="display:inline-flex;align-items:center;">Signal heute: ' + (res.pendingSignal === 'long' ? 'investiert' : 'Cash') + info('signal') + '</span>' +
             '<button class="chip-btn active" id="bt-save-single" style="flex:1;justify-content:center;height:38px;font-weight:700;">💾 Für ' + esc(ticker) + ' speichern</button></div>' : '') +
@@ -1002,11 +1008,11 @@ window.App.StockStrategy = (function () {
         (insights.length ? '<ul style="margin:8px 0 10px 18px;padding:0;font-size:0.76rem;color:var(--text-dim);line-height:1.5;">' + insights.map(function (t) { return '<li>' + t + '</li>'; }).join('') + '</ul>' : '') +
         '<div class="table-responsive-wrapper"><table class="data-table compact"><thead><tr><th>Kennzahl</th><th style="text-align:right;">Strategie</th><th style="text-align:right;">Buy &amp; Hold</th></tr></thead><tbody>' +
           row('Gesamtrendite' + info('total'), pct(s.totalReturn, 1, true), pct(b.totalReturn, 1, true), tone(s.totalReturn), tone(b.totalReturn)) +
-          row('Rendite p. a. (CAGR)' + info('cagr'), pct(s.cagr, 1, true), pct(b.cagr, 1, true), tone(s.cagr), tone(b.cagr)) +
+          row('Rendite pro Jahr' + info('cagr'), pct(s.cagr, 1, true), pct(b.cagr, 1, true), tone(s.cagr), tone(b.cagr)) +
           row('Volatilität p. a.' + info('vol'), pct(s.vol, 1), pct(b.vol, 1)) +
-          row('Max. Drawdown' + info('maxdd'), pct(s.maxDD, 1), pct(b.maxDD, 1), 'var(--bearish)', 'var(--bearish)') +
-          row('Sharpe Ratio' + info('sharpe'), num(s.sharpe, 2), num(b.sharpe, 2)) +
-          row('Calmar Ratio' + info('calmar'), num(s.calmar, 2), num(b.calmar, 2)) +
+          row('Größter Rückgang' + info('maxdd'), pct(s.maxDD, 1), pct(b.maxDD, 1), 'var(--bearish)', 'var(--bearish)') +
+          row('Rendite je Risiko (Sharpe)' + info('sharpe'), num(s.sharpe, 2), num(b.sharpe, 2)) +
+          row('Rendite je Rückgang (Calmar)' + info('calmar'), num(s.calmar, 2), num(b.calmar, 2)) +
           row('Zeit investiert' + info('exposure'), pct(s.exposure, 0), '100 %') +
           (opts && opts.volTarget ? row('Ø Positionsgröße', pct(s.avgSize, 0), '100 %') : '') +
           row('Anzahl Trades' + info('trades'), String(s.trades), '1') +
@@ -1082,8 +1088,8 @@ window.App.StockStrategy = (function () {
    */
   function makeChecks(o) {
     var c = {};
-    if (o.wf == null) c.wf = { lv: 'na', text: 'Walk-Forward nicht geprüft' };
-    else c.wf = o.wf === 'ok' ? { lv: 'ok', text: 'Walk-Forward bestanden' } : o.wf === 'warn' ? { lv: 'warn', text: 'Walk-Forward: ruhiger, aber weniger Rendite' } : { lv: 'bad', text: 'Walk-Forward nicht bestanden' };
+    if (o.wf == null) c.wf = { lv: 'na', text: 'Realitätstest nicht geprüft' };
+    else c.wf = o.wf === 'ok' ? { lv: 'ok', text: 'Realitätstest bestanden' } : o.wf === 'warn' ? { lv: 'warn', text: 'Realitätstest: ruhiger, aber weniger Rendite' } : { lv: 'bad', text: 'Realitätstest nicht bestanden' };
     if (o.robust == null) c.robust = { lv: 'na', text: 'Robustheit nicht geprüft' };
     else c.robust = { lv: o.robust >= 50 ? 'ok' : o.robust >= 25 ? 'warn' : 'bad', text: (o.robustLabel || 'Robust') + ' ' + F().number(o.robust, 0) + ' %' };
     if (o.zufall == null) c.zufall = { lv: 'na', text: 'Zufallstest nicht geprüft' };
@@ -1166,7 +1172,7 @@ window.App.StockStrategy = (function () {
         var g = b.getAttribute('data-bt-go');
         if (g === 'live') { window.App.Router.navigate('/stock/' + ticker + '/live'); return; }
         if (g === 'del') {
-          S().remove(ticker); renderSaved(container, ticker, full); UIx().toast('Gespeicherte Strategie entfernt'); return;
+          UIx().withUndo('Gespeicherte Strategie entfernt', function () { S().remove(ticker); }, function () { renderSaved(container, ticker, full); }); return;
         }
         if (g === 'details' && cfg) {
           if (cfg.risk) state.risk = Object.assign({ stop: 0, trail: 0, target: 0, market: 'none', volTarget: 0 }, cfg.risk);
@@ -1266,7 +1272,7 @@ window.App.StockStrategy = (function () {
           '<div style="font-size:0.72rem;color:var(--text-dim);">Ergebnis · ' + res.windows + ' Testfenster à ' + esc(win.testLabel) + ' ohne Rückschau · Ziel: ' + esc(objLabel) + '</div>' +
           '<div style="font-size:1rem;font-weight:800;margin-top:4px;">' + (best.beatsBH ? '🏆 ' : '') + esc(best.label) + '</div>' +
           '<div style="font-size:0.78rem;color:var(--text-muted);line-height:1.45;margin-top:4px;">' +
-            (best.beatsBH ? 'Beste Strategie, die den Walk-Forward-Test besteht – sie schlägt Buy &amp; Hold auch ohne Rückschau.' + (res.rows.filter(function (x) { return x.beatsBH; }).length > 1 ? ' ' + res.rows.filter(function (x) { return x.beatsBH; }).length + ' Strategien haben bestanden.' : '') : 'Beste Strategie, aber keine schlägt Buy &amp; Hold – für ' + esc(ticker) + ' ist Buy &amp; Hold hier die bessere Wahl.') + '</div>' +
+            (best.beatsBH ? 'Beste Strategie, die den Realitätstest (Walk-Forward) besteht – sie schlägt Buy &amp; Hold auch ohne Rückschau.' + (res.rows.filter(function (x) { return x.beatsBH; }).length > 1 ? ' ' + res.rows.filter(function (x) { return x.beatsBH; }).length + ' Strategien haben bestanden.' : '') : 'Beste Strategie, aber keine schlägt Buy &amp; Hold – für ' + esc(ticker) + ' ist Buy &amp; Hold hier die bessere Wahl.') + '</div>' +
           '<div style="margin-top:10px;padding:8px 10px;border:1px dashed var(--border);border-radius:var(--radius-sm);font-size:0.76rem;line-height:1.5;">' +
             '<div style="font-weight:700;">Einstellung ab heute</div>' + pickText(bestPick) +
             '<div style="font-size:0.68rem;color:var(--text-dim);margin-top:2px;">Robust gewählt: Mitte der besten Fläche im jüngsten Trainingszeitraum (' + esc(win.trainLabel) + ') – genau so wurde auch im Walk-Forward in jedem Fenster ausgewählt.' +
@@ -1278,7 +1284,7 @@ window.App.StockStrategy = (function () {
           '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.45;margin-top:8px;">Beim Speichern werden die Parameter mit dem jüngsten Trainingszeitraum (' + esc(win.trainLabel) + ') neu bestimmt – so, wie die Regel ab heute handeln würde. Keine Anlageberatung.</div>' +
         '</div>' +
         '<details class="card" style="padding:12px 14px;"><summary style="font-size:0.82rem;font-weight:700;cursor:pointer;">Alle Ergebnisse (' + (res.rows.length + 1) + ')</summary>' +
-          '<div class="table-responsive-wrapper" style="margin-top:8px;"><table class="data-table compact"><thead><tr><th>Strategie</th><th style="text-align:right;">p. a.</th><th style="text-align:right;">Max. DD</th><th style="text-align:right;">Sharpe</th><th></th></tr></thead><tbody>' +
+          '<div class="table-responsive-wrapper" style="margin-top:8px;"><table class="data-table compact"><thead><tr><th>Strategie</th><th style="text-align:right;">p. a.</th><th style="text-align:right;">Max. Rückgang</th><th style="text-align:right;">Sharpe</th><th></th></tr></thead><tbody>' +
             row(res.bh) + res.rows.map(row).join('') + '</tbody></table></div>' +
           '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:6px;">Zeitraum ' + f.date(res.from) + ' – ' + f.date(res.to) + (riskText(opts) ? ' · ' + riskText(opts) : '') + '</div></details>';
       box.innerHTML = html;
@@ -1309,7 +1315,7 @@ window.App.StockStrategy = (function () {
       return '<tr><td>' + label + '</td><td style="text-align:right;' + c(x.p5) + '">' + pct(x.p5, 0, fmtSign) + '</td>' +
         '<td style="text-align:right;font-weight:700;' + c(x.p50) + '">' + pct(x.p50, 0, fmtSign) + '</td><td style="text-align:right;' + c(x.p95) + '">' + pct(x.p95, 0, fmtSign) + '</td></tr>';
     };
-    return '<details class="card" style="padding:12px 14px;"><summary style="font-size:0.82rem;font-weight:700;cursor:pointer;">Bandbreite (Zufallstest) · ' + F().number(bs.beatProb, 0) + ' % vor Buy &amp; Hold</summary><div style="margin-top:8px;">' +
+    return '<details class="card" style="padding:12px 14px;"><summary style="font-size:0.82rem;font-weight:700;cursor:pointer;">Wie zufällig ist das Ergebnis? · ' + F().number(bs.beatProb, 0) + ' % vor Buy &amp; Hold</summary><div style="margin-top:8px;">' +
       '<div style="font-size:0.76rem;color:var(--text-dim);line-height:1.5;margin-bottom:10px;">Die tatsächliche Kursgeschichte ist nur eine von vielen möglichen. Dafür wurden die Tagesrenditen in Blöcken von etwa einem Monat ' + bs.iters + '-mal neu gemischt, für Strategie und Buy &amp; Hold gleich. So sieht man, wie viel vom Ergebnis Glück mit der Reihenfolge war. „Schlecht“ und „gut“: nur 5 % der Durchläufe lagen darunter bzw. darüber.</div>' +
       '<div class="table-responsive-wrapper"><table class="data-table compact"><thead><tr><th></th><th style="text-align:right;">schlecht</th><th style="text-align:right;">typisch</th><th style="text-align:right;">gut</th></tr></thead><tbody>' +
         row('Rendite Strategie', bs.total, true) + row('Rendite Buy &amp; Hold', bs.bh, true) + row('Max. Drawdown Strategie', bs.maxDD, false) +

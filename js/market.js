@@ -273,7 +273,98 @@ window.App.Market = (function () {
     st.textContent = liveStatusText();
     if (bar) bar.style.display = pr.running ? 'block' : 'none';
     if (fill) fill.style.width = (pr.total ? Math.round(pr.done / pr.total * 100) : 0) + '%';
-    if (btn) btn.innerHTML = pr.running ? '✕ Abbrechen' : '🔄 Alle Kurse aktualisieren';
+    if (btn) btn.innerHTML = pr.running ? '✕ Abbrechen' : (btn.closest('.today-card') ? '⟳ Kurse neu laden' : '🔄 Alle Kurse aktualisieren');
+  }
+
+  /* ---------- Karte „Heute“: das Wichtigste auf einen Blick ---------- */
+  function marketSentence(avg, breadth) {
+    if (!isNum(avg) || breadth == null) return 'Noch keine Kursdaten';
+    if (avg >= 0 && breadth >= 55) return 'Breiter Aufwärtstrend';
+    if (avg < 0 && breadth >= 55) return 'Die meisten Aktien steigen, die großen Werte bremsen';
+    if (avg >= 0 && breadth < 45) return 'Wenige große Werte tragen den Markt';
+    if (avg < 0 && breadth < 45) return 'Breite Schwäche';
+    return 'Gemischtes Bild';
+  }
+
+  function todayCardHtml(avg, breadth, p) {
+    var L = window.App.Live, running = L && L.getProgress().running;
+    var recent = (window.App.UI && window.App.UI.getRecent) ? window.App.UI.getRecent().slice(0, 5) : [];
+    var row = function (id, ico, txt, small, go) {
+      return '<div class="today-row" id="' + id + '"' + (go ? ' data-today-go="' + esc(go) + '" role="button" tabindex="0"' : '') + '>' +
+        '<span class="today-ico" aria-hidden="true">' + ico + '</span>' +
+        '<span class="today-txt">' + txt + (small ? '<small>' + small + '</small>' : '') + '</span>' +
+        (go ? '<span class="today-go" aria-hidden="true">›</span>' : '') + '</div>';
+    };
+    return '<div class="card today-card" id="mk-live-card">' +
+      '<div class="card-header-dotted"><span class="card-title">Heute</span><span class="sector-label">Das Wichtigste auf einen Blick</span></div>' +
+      row('td-market', '📊', '<b>' + esc(marketSentence(avg, breadth)) + '</b>',
+        'Ø gewichtet ' + fmtPct(avg, 1) + ' · ' + (breadth == null ? '–' : window.App.Format.number(breadth, 0) + ' % der Aktien im Plus') + ' · ' + esc(p.label), null) +
+      row('td-macro', '🌐', 'Makro-Lage wird geladen…', 'Zinsen, Inflation, Energie, Angst', '/macro') +
+      row('td-watch', '⭐', 'Deine Watchlist', 'Signale und Alarme werden geprüft…', '/watchlist') +
+      row('td-dates', '📅', 'Termine', 'Quartalszahlen deiner Watchlist', '/watchlist/earnings') +
+      (recent.length ? '<div class="today-row" style="cursor:default;"><span class="today-ico" aria-hidden="true">🕘</span><span class="today-txt" style="display:flex;flex-wrap:wrap;gap:6px;">' +
+        recent.map(function (t) { return '<button class="dt-chip" data-today-stock="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</span></div>' : '') +
+      '<div class="today-foot"><span id="mk-live-status">' + esc(liveStatusText()) + '</span>' +
+        '<button class="chip-btn" id="mk-refresh-all" aria-label="Alle Kurse neu laden">' + (running ? '✕ Abbrechen' : '⟳ Kurse neu laden') + '</button></div>' +
+      '<div id="mk-live-bar" style="height:4px;background:var(--bg-tertiary);border-radius:2px;margin-top:8px;overflow:hidden;' + (running ? '' : 'display:none;') + '">' +
+        '<div id="mk-live-bar-fill" style="height:100%;width:0%;background:var(--accent-purple-light, #818cf8);transition:width .2s;"></div></div>' +
+    '</div>';
+  }
+
+  function fillToday(container) {
+    var card = container.querySelector('.today-card');
+    if (!card) return;
+    var set = function (id, txt, small) {
+      var el = card.querySelector('#' + id + ' .today-txt');
+      if (el) el.innerHTML = txt + (small ? '<small>' + small + '</small>' : '');
+    };
+    card.querySelectorAll('[data-today-go]').forEach(function (r) {
+      r.onclick = function () { window.App.Router.navigate(r.getAttribute('data-today-go')); };
+      r.onkeydown = function (e) { if (e.key === 'Enter') r.onclick(); };
+    });
+    card.querySelectorAll('[data-today-stock]').forEach(function (b) {
+      b.onclick = function (e) { e.stopPropagation(); window.App.UI.openStock(b.getAttribute('data-today-stock'), 'overview'); };
+    });
+    // Makro
+    if (window.App.Macro && window.App.Macro.tone) {
+      window.App.Macro.tone().then(function (t) {
+        if (!t) { set('td-macro', 'Makro-Lage', 'Noch keine Daten'); return; }
+        set('td-macro', (window.App.UI.ampel ? window.App.UI.ampel(t.tone) + ' ' : '') + '<b>' + esc(t.text) + '</b>',
+          (t.bad ? t.bad + ' kritisch' : '') + (t.bad && t.warn ? ', ' : '') + (t.warn ? t.warn + ' erhöht' : '') + (t.bad || t.warn ? ' · ' : '') + 'Zinsen, Inflation, Energie, Angst');
+      }).catch(function () { set('td-macro', 'Makro-Lage', 'Gerade nicht erreichbar'); });
+    }
+    // Watchlist: Signale gespeicherter Strategien + ausgelöste Alarme
+    var D = window.App.Data, wl = D.getWatchlist ? D.getWatchlist() : [];
+    var al = (window.App.Alerts && window.App.Alerts.getAlerts) ? window.App.Alerts.getAlerts() : [];
+    var weekAgo = new Date(Date.now() - 7 * 86400000).toISOString();
+    var fired = al.filter(function (a) { return a.triggeredAt && a.triggeredAt >= weekAgo; }).length;
+    var active = al.filter(function (a) { return !a.triggeredAt; }).length;
+    var S = window.App.SavedStrategy;
+    var withStrat = S ? wl.filter(function (t) { return S.get(t); }) : [];
+    var alarmTxt = (fired ? fired + (fired === 1 ? ' Alarm ausgelöst' : ' Alarme ausgelöst') : (active ? active + ' Alarme aktiv' : 'keine Alarme'));
+    if (!withStrat.length) {
+      set('td-watch', '<b>' + wl.length + (wl.length === 1 ? ' Wert' : ' Werte') + ' in deiner Watchlist</b>', alarmTxt + ' · Tipp: In einer Aktie unter „Strategie“ ein Signal speichern');
+    } else {
+      Promise.all(withStrat.map(function (t) { return S.signal(t).catch(function () { return null; }); })).then(function (res) {
+        var buy = [], sell = [];
+        res.forEach(function (r, i) { if (!r || r.error) return; if (r.action === 'buy') buy.push(withStrat[i]); else if (r.action === 'sell') sell.push(withStrat[i]); });
+        var parts = [];
+        if (buy.length) parts.push(buy.length + (buy.length === 1 ? ' Kaufsignal' : ' Kaufsignale') + ' (' + buy.slice(0, 3).join(', ') + ')');
+        if (sell.length) parts.push(sell.length + (sell.length === 1 ? ' Verkaufssignal' : ' Verkaufssignale') + ' (' + sell.slice(0, 3).join(', ') + ')');
+        set('td-watch', '<b>' + (parts.length ? esc(parts.join(' · ')) : 'Keine neuen Signale') + '</b>', alarmTxt + ' · ' + withStrat.length + ' von ' + wl.length + ' Werten mit Strategie');
+      });
+    }
+    // Termine: nächste Quartalszahlen der Watchlist (14 Tage)
+    var today = new Date().toISOString().slice(0, 10), lim = new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
+    var ev = universe.filter(function (u) { return wl.indexOf(u.ticker) !== -1 && u.nextEarningsDate && String(u.nextEarningsDate).slice(0, 10) >= today && String(u.nextEarningsDate).slice(0, 10) <= lim; })
+      .sort(function (a, b) { return String(a.nextEarningsDate) < String(b.nextEarningsDate) ? -1 : 1; });
+    if (ev.length) {
+      var d0 = new Date(String(ev[0].nextEarningsDate).slice(0, 10) + 'T00:00:00');
+      set('td-dates', '<b>' + esc(ev[0].ticker) + ' meldet am ' + d0.toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' }) + '</b>',
+        ev.length > 1 ? 'und ' + (ev.length - 1) + ' weitere in den nächsten 14 Tagen: ' + ev.slice(1, 4).map(function (e) { return e.ticker; }).join(', ') : 'Quartalszahlen in den nächsten 14 Tagen');
+    } else {
+      set('td-dates', 'Termine', 'Keine Quartalszahlen deiner Watchlist in den nächsten 14 Tagen');
+    }
   }
 
   function bindLive(container) {
@@ -375,7 +466,7 @@ window.App.Market = (function () {
         var wsbSearchUrl = 'https://www.reddit.com/r/wallstreetbets/search/?q=' + encodeURIComponent(r.ticker) + '&restrict_sr=1&sort=new';
 
         html += '' +
-          '<div class="mk-row" data-mk-ticker="' + esc(r.ticker) + '" style="align-items: center; padding: 10px 2px; flex-wrap: wrap; gap: 8px;">' +
+          '<div class="mk-row" data-mk-ticker="' + esc(r.ticker) + '" data-mk-from="reddit" style="align-items: center; padding: 10px 2px; flex-wrap: wrap; gap: 8px;">' +
             '<div class="mk-left" style="flex-direction:column;align-items:flex-start;gap:4px; flex: 1;">' +
               '<div style="display:flex;align-items:center;gap:6px;">' +
                 '<span class="ticker-badge">' + esc(r.ticker) + '</span>' +
@@ -431,7 +522,7 @@ window.App.Market = (function () {
 
     var html = '';
 
-    html += liveCardHtml();
+    html += (!state.sector && !state.industry) ? todayCardHtml(avg, breadth, p) : liveCardHtml();
     // Makro hat jetzt eine eigene Unterseite (Markt › Makro)
 
     // Zeitraum
@@ -596,13 +687,24 @@ window.App.Market = (function () {
     bind(container);
     // Karten einklappbar (außer Kurse, Gesamtmarkt-Kennzahlen und Heatmap)
     if (window.App.UI && window.App.UI.foldCards) {
+      // Kernaussage im zugeklappten Kopf: das Ergebnis, nicht nur der Titel
+      var redTop = Object.keys(redditData).map(function (t) { return Object.assign({ ticker: t }, redditData[t]); })
+        .filter(function (r) { return r.mentions > 0; }).sort(function (a, b) { return b.mentions - a.mentions; })[0];
+      var sumReddit = redTop ? 'Meistgenannt: ' + redTop.ticker + ' (' + redTop.mentions + ' Erwähnungen' + (redTop.sentiment ? ', ' + (redTop.sentiment === 'Bullish' ? 'optimistisch' : redTop.sentiment === 'Bearish' ? 'pessimistisch' : 'neutral') : '') + ')' : 'ApeWisdom & WSB';
+      var sumRank = (typeof rank !== 'undefined' && rank && rank.length > 1)
+        ? 'Vorn: ' + rank[0].name + ' ' + fmtPct(rank[0].perf, 1) + ' · Hinten: ' + rank[rank.length - 1].name + ' ' + fmtPct(rank[rank.length - 1].perf, 1)
+        : '';
+      var sumTop = (typeof top !== 'undefined' && top && top.length && flop && flop.length)
+        ? 'Bester: ' + top[0].ticker + ' ' + fmtPct(top[0][key], 1) + ' · Schwächster: ' + flop[0].ticker + ' ' + fmtPct(flop[0][key], 1)
+        : 'Größte Gewinner & Verlierer';
+      var sumEtf = (typeof etfList !== 'undefined' && etfList && etfList.length) ? etfList.length + (etfList.length === 1 ? ' ETF' : ' ETFs') + ' · ' + etfList.map(function (e) { return e.ticker; }).join(', ') : 'ETFs zum Sektor';
       window.App.UI.foldCards(container, [
-        { id: 'mk-reddit', title: 'Reddit-Trends', desc: 'ApeWisdom & WSB' },
-        { id: 'mk-cmp-sector', title: 'Sektoren im Vergleich', desc: 'Performance je Sektor' },
-        { id: 'mk-cmp-industry', title: 'Branchen im Vergleich', desc: 'Performance je Branche' },
-        { id: 'mk-cmp-stock', title: 'Aktien im Vergleich', desc: 'Performance je Aktie' },
-        { id: 'mk-etfs', title: 'Passende ETFs', desc: 'ETFs zum Sektor' },
-        { id: 'mk-topflop', title: 'Top & Flop', desc: 'Größte Gewinner & Verlierer' }
+        { id: 'mk-reddit', title: 'Reddit-Trends', desc: 'ApeWisdom & WSB', summary: function () { return sumReddit; } },
+        { id: 'mk-cmp-sector', title: 'Sektoren im Vergleich', desc: 'Performance je Sektor', summary: function () { return sumRank; } },
+        { id: 'mk-cmp-industry', title: 'Branchen im Vergleich', desc: 'Performance je Branche', summary: function () { return sumRank; } },
+        { id: 'mk-cmp-stock', title: 'Aktien im Vergleich', desc: 'Performance je Aktie', summary: function () { return sumRank; } },
+        { id: 'mk-etfs', title: 'Passende ETFs', desc: 'ETFs zum Sektor', summary: function () { return sumEtf; } },
+        { id: 'mk-topflop', title: 'Top & Flop', desc: 'Größte Gewinner & Verlierer', summary: function () { return sumTop; } }
       ]);
     }
     // Scrollposition behalten (neu zeichnen ließ die Seite sonst nach oben springen); Drill-down setzt danach selbst nach oben
@@ -612,6 +714,7 @@ window.App.Market = (function () {
 
   function bind(container) {
     bindLive(container);
+    try { fillToday(container); } catch (e) { console.error('Heute-Karte:', e); }
     container.querySelectorAll('[data-mk-period]').forEach(function (b) {
       b.onclick = function () { state.period = b.getAttribute('data-mk-period'); draw(container); };
     });
@@ -633,8 +736,8 @@ window.App.Market = (function () {
     container.querySelectorAll('[data-mk-ticker]').forEach(function (b) {
       b.onclick = function () {
         var t = b.getAttribute('data-mk-ticker');
-        window.App.Data.setLastTicker(t);
-        window.App.Router.navigate('/stock/' + t + '/overview');
+        // Aus den Reddit-Trends: direkt die Reddit-Analyse der Aktie aufklappen
+        window.App.UI.openStock(t, 'overview', b.getAttribute('data-mk-from') === 'reddit' ? 'ov.reddit' : null);
       };
     });
 

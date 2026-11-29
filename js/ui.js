@@ -290,6 +290,57 @@ window.App.UI = (function () {
     return m ? decodeURIComponent(m[1]).toUpperCase() : '';
   }
 
+  /**
+   * Aktie direkt an der richtigen Stelle öffnen: tab = Bereich/Karte (z. B. 'strategy'),
+   * focus = id einer einklappbaren Karte (z. B. 'ov.reddit', 'catalysts'), die aufgeklappt und angesprungen wird.
+   */
+  function openStock(ticker, tab, focus) {
+    try { if (focus) sessionStorage.setItem('fold_focus', focus); } catch (e) {}
+    if (window.App.Data && window.App.Data.setLastTicker) window.App.Data.setLastTicker(ticker);
+    window.App.Router.navigate('/stock/' + ticker + '/' + (tab || 'overview'));
+  }
+
+  /** Umschalter Einfach / Profi */
+  function modeSwitchHtml(expert) {
+    return '<div class="mode-switch" role="radiogroup" aria-label="Ansicht">' +
+      '<button type="button" role="radio" data-mode="simple" aria-checked="' + !expert + '" class="' + (!expert ? 'on' : '') + '">Einfach</button>' +
+      '<button type="button" role="radio" data-mode="pro" aria-checked="' + expert + '" class="' + (expert ? 'on' : '') + '">Profi</button></div>';
+  }
+  function bindModeSwitch(root) {
+    root.querySelectorAll('.mode-switch [data-mode]').forEach(function (b) {
+      b.onclick = function () {
+        var pro = b.getAttribute('data-mode') === 'pro';
+        setExpert(pro);
+        b.parentNode.querySelectorAll('[data-mode]').forEach(function (x) {
+          var on = x === b; x.classList.toggle('on', on); x.setAttribute('aria-checked', on);
+        });
+        toast(pro ? 'Profi-Ansicht: alle Analysen sichtbar' : 'Einfache Ansicht');
+      };
+    });
+  }
+
+  var ONBOARD_KEY = 'app_onboarded_v1';
+  /** Einmalige Begrüßung: wie die App aufgebaut ist + Wahl Einfach/Profi. */
+  function maybeOnboard() {
+    try { if (localStorage.getItem(ONBOARD_KEY)) return; } catch (e) { return; }
+    var html = '<div class="sheet-header"><h3 style="font-size:1.1rem;font-weight:700;">Willkommen</h3></div>' +
+      '<div class="onb-list">' +
+        '<div class="onb-row"><b>Markt</b><span>Was heute los ist: Lage, Sektoren, Makro, Treiber</span></div>' +
+        '<div class="onb-row"><b>Entdecken</b><span>Aktien filtern, fertige Strategien, KI-Vorschläge</span></div>' +
+        '<div class="onb-row"><b>Watchlist</b><span>Deine Favoriten mit Signalen, Alarmen und Terminen</span></div>' +
+        '<div class="onb-row"><b>Depot</b><span>Bestände, Dividenden und Notizen</span></div>' +
+        '<div class="onb-row"><b>🔍 oben</b><span>Jede Aktie direkt öffnen. Fachbegriffe erklärt das ⓘ.</span></div>' +
+      '</div>' +
+      '<div style="font-size:.82rem;font-weight:700;margin:14px 0 6px;">Wie viel möchtest du sehen?</div>' +
+      modeSwitchHtml(isExpert()) +
+      '<div style="font-size:.72rem;color:var(--text-dim);margin-top:6px;">Jederzeit änderbar im Menü ⋮ unter „Ansicht“.</div>' +
+      '<button class="chip-btn active" id="onb-go" style="width:100%;justify-content:center;height:44px;margin-top:14px;">Los geht’s</button>';
+    openSheetHtml(html, function (root) {
+      bindModeSwitch(root);
+      root.querySelector('#onb-go').onclick = closeSheet;
+    }, function () { try { localStorage.setItem(ONBOARD_KEY, '1'); } catch (e) {} });
+  }
+
   /** App-Menü (⋯ oben rechts) */
   function openMenu() {
     var isDark = document.documentElement.getAttribute('data-theme') !== 'light';
@@ -303,10 +354,12 @@ window.App.UI = (function () {
           '<span><span class="ui-action-label">Helles Design</span><span class="ui-action-desc">Zwischen Dunkel und Hell wechseln</span></span>' +
           '<span class="ui-switch' + (!isDark ? ' on' : '') + '" aria-hidden="true"></span>' +
         '</button>' +
-        '<button class="ui-action-item ui-switch-row" id="ui-menu-expert" role="switch" aria-checked="' + expert + '">' +
-          '<span><span class="ui-action-label">Experten-Modus</span><span class="ui-action-desc">Zeigt in der Detailansicht alle Analysen, auch Optionen und Institutionen</span></span>' +
-          '<span class="ui-switch' + (expert ? ' on' : '') + '" aria-hidden="true"></span>' +
-        '</button>' +
+        '<div class="ui-action-item" style="cursor:default;">' +
+          '<span class="ui-action-label">Ansicht</span>' +
+          '<span class="ui-action-desc">Einfach: das Wichtigste, Details auf Tipp. Profi: alle Analysen (auch Optionen, Institutionen) und Einstellungen direkt offen.</span>' +
+          modeSwitchHtml(expert) +
+        '</div>' +
+        '<button class="ui-action-item" id="ui-menu-glossary"><span class="ui-action-label">Begriffe erklärt</span><span class="ui-action-desc">Sharpe, KGV, Drawdown & Co. in einfachen Worten</span></button>' +
         '<button class="ui-action-item" id="ui-menu-search"><span class="ui-action-label">Suche öffnen</span><span class="ui-action-desc">Aktien und alle Bereiche (Strg/Cmd + K)</span></button>' +
         '<button class="ui-action-item" id="ui-menu-status"><span class="ui-action-label">Datenstatus</span><span class="ui-action-desc">Wie aktuell Kurse, News, Reddit, Makro und KI sind</span></button>' +
         '<button class="ui-action-item" id="ui-menu-sync"><span class="ui-action-label">Daten-Updates</span><span class="ui-action-desc">GitHub-Abrufe starten: Kurse, Nachrichten, KI' + (stockTicker() ? ' oder nur ' + esc(stockTicker()) : '') + '</span></button>' +
@@ -319,11 +372,10 @@ window.App.UI = (function () {
         var light = document.documentElement.getAttribute('data-theme') === 'light';
         this.querySelector('.ui-switch').classList.toggle('on', light);
       };
-      root.querySelector('#ui-menu-expert').onclick = function () {
-        var on = !isExpert();
-        setExpert(on);
-        this.setAttribute('aria-checked', on);
-        this.querySelector('.ui-switch').classList.toggle('on', on);
+      bindModeSwitch(root);
+      root.querySelector('#ui-menu-glossary').onclick = function () {
+        closeSheet();
+        if (window.App.Glossary) setTimeout(function () { window.App.Glossary.open(); }, 60);
       };
       root.querySelector('#ui-menu-status').onclick = function () {
         closeSheet();
@@ -349,6 +401,9 @@ window.App.UI = (function () {
     return '<button type="button" class="info-i" data-info="' + esc(key) + '" aria-label="Erklärung anzeigen" aria-expanded="false">i</button>';
   }
 
+  /** Beschriftung mit ⓘ aus dem zentralen Glossar, z. B. term('Sharpe', 'sharpe'). */
+  function term(label, key) { return label + info(key); }
+
   /**
    * Klick auf ⓘ klappt die Erklärung direkt darunter auf/zu:
    * in einer Kennzahl-Kachel innerhalb der Kachel, in einer Tabelle als eigene Zeile,
@@ -367,6 +422,7 @@ window.App.UI = (function () {
       ev.stopPropagation();
       var key = btn.getAttribute('data-info');
       var entry = (container.__infoDict || {})[key];
+      if (!entry && window.App.Glossary) entry = window.App.Glossary.entry(key);
       if (!entry) return;
 
       var open = btn.__infoBox && btn.__infoBox.parentNode;
@@ -439,7 +495,11 @@ window.App.UI = (function () {
   // ---------- Kurzmeldung ----------
 
   var toastTimer = null;
-  function toast(msg) {
+  /**
+   * Kurzmeldung unten. opts.undo = Funktion -> Knopf „Rückgängig“ (Meldung bleibt 5 s stehen).
+   */
+  function toast(msg, opts) {
+    opts = opts || {};
     var el = document.getElementById('ui-toast');
     if (!el) {
       el = document.createElement('div');
@@ -448,10 +508,58 @@ window.App.UI = (function () {
       el.setAttribute('role', 'status');
       document.body.appendChild(el);
     }
-    el.textContent = msg;
+    el.innerHTML = '<span class="ui-toast-msg"></span>' + (opts.undo ? '<button type="button" class="ui-toast-undo">Rückgängig</button>' : '');
+    el.querySelector('.ui-toast-msg').textContent = msg;
+    el.classList.toggle('has-action', !!opts.undo);
+    if (opts.undo) {
+      el.querySelector('.ui-toast-undo').onclick = function () {
+        clearTimeout(toastTimer);
+        el.classList.remove('show');
+        try { opts.undo(); } catch (e) { console.error(e); }
+      };
+    }
     el.classList.add('show');
     clearTimeout(toastTimer);
-    toastTimer = setTimeout(function () { el.classList.remove('show'); }, 2200);
+    toastTimer = setTimeout(function () { el.classList.remove('show'); }, opts.ms || (opts.undo ? 5000 : 2200));
+  }
+
+  /**
+   * Löschen ohne Rückfrage, dafür mit „Rückgängig“: merkt sich alle localStorage-Einträge, die action() ändert,
+   * und stellt sie bei Rückgängig wieder her. after() zeichnet die Ansicht neu (nach dem Löschen und nach Rückgängig).
+   */
+  function withUndo(msg, action, after) {
+    var before = {}, k, i;
+    try { for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); before[k] = localStorage.getItem(k); } } catch (e) {}
+    action();
+    var changed = {};
+    try {
+      for (k in before) if (localStorage.getItem(k) !== before[k]) changed[k] = before[k];
+      for (i = 0; i < localStorage.length; i++) { k = localStorage.key(i); if (!(k in before)) changed[k] = null; }
+    } catch (e) {}
+    if (after) after();
+    toast(msg, {
+      undo: function () {
+        for (var key in changed) {
+          try { if (changed[key] === null) localStorage.removeItem(key); else localStorage.setItem(key, changed[key]); } catch (e) {}
+        }
+        window.dispatchEvent(new CustomEvent('app:undo'));
+        if (after) after();
+        toast('Wiederhergestellt');
+      }
+    });
+  }
+
+  // ---------- Ampel mit Wort ----------
+
+  var AMPEL = {
+    ok: { c: 'var(--bullish, #10b981)', w: 'unauffällig' }, good: { c: 'var(--bullish, #10b981)', w: 'gut' },
+    warn: { c: 'var(--tag-yellow, #f59e0b)', w: 'erhöht' }, bad: { c: 'var(--bearish, #ef4444)', w: 'kritisch' },
+    neutral: { c: 'var(--text-dim, #94a3b8)', w: 'neutral' }
+  };
+  /** Farbpunkt immer mit Wort, z. B. „● erhöht“. word überschreibt das Standardwort. */
+  function ampel(level, word) {
+    var a = AMPEL[level] || AMPEL.neutral;
+    return '<span class="ampel" style="color:' + a.c + ';"><span class="ampel-dot" style="background:' + a.c + ';"></span>' + esc(word || a.w) + '</span>';
   }
 
   // ---------- Vorbelegung von Formularen ----------
@@ -506,15 +614,30 @@ window.App.UI = (function () {
       if (!spec) return;
       card.setAttribute('data-folded', '1');
       var isOpen = !!open[spec.id];
+      var focused = false;
+      try { if (sessionStorage.getItem('fold_focus') === spec.id) { focused = true; isOpen = true; sessionStorage.removeItem('fold_focus'); } } catch (_) {}
+      var desc0 = spec.desc || '';
+      if (spec.summary) { try { desc0 = spec.summary(card) || desc0; } catch (_) {} }
       var wrap = document.createElement('div');
       wrap.className = 'dt-card' + (isOpen ? ' open' : '');
       wrap.innerHTML = '<button class="dt-card-head" aria-expanded="' + isOpen + '">' +
-          '<span><span class="dt-card-title">' + escH(spec.label || spec.title) + '</span><span class="dt-card-desc">' + escH(spec.desc || '') + '</span></span>' +
+          '<span><span class="dt-card-title">' + escH(spec.label || spec.title) + '</span><span class="dt-card-desc">' + escH(desc0) + '</span></span>' +
           '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>' +
         '</button><div class="dt-card-body"></div>';
       card.parentNode.insertBefore(wrap, card);
       wrap.querySelector('.dt-card-body').appendChild(card);
+      if (focused) setTimeout(function () { wrap.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 250);
       var head = wrap.querySelector('.dt-card-head');
+      // Kernaussage aktuell halten, wenn die Karte ihren Inhalt nachlädt
+      if (spec.summary && window.MutationObserver) {
+        var dEl = wrap.querySelector('.dt-card-desc'), tmr = null;
+        new MutationObserver(function () {
+          clearTimeout(tmr);
+          tmr = setTimeout(function () {
+            try { var t = spec.summary(card); if (t && dEl.textContent !== t) dEl.textContent = t; } catch (_) {}
+          }, 150);
+        }).observe(card, { childList: true, subtree: true, characterData: true });
+      }
       head.onclick = function () {
         var now = !wrap.classList.contains('open');
         wrap.classList.toggle('open', now);
@@ -549,9 +672,18 @@ window.App.UI = (function () {
     setUpdating: setUpdating,
     stampText: stampText,
     toast: toast,
+    withUndo: withUndo,
+    openStock: openStock,
+    ampel: ampel,
+    term: term,
+    maybeOnboard: maybeOnboard,
     openMenu: openMenu,
     closeSheet: closeSheet,
     prefill: prefill,
     esc: esc
   };
 })();
+
+// Globale ⓘ-Erklärungen: Knöpfe ohne eigenes Wörterbuch nutzen das zentrale Glossar
+if (document.body) window.App.UI.bindInfo(document.body, {});
+else document.addEventListener('DOMContentLoaded', function () { window.App.UI.bindInfo(document.body, {}); });

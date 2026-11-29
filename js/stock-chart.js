@@ -598,7 +598,7 @@ window.App.StockChart = (function () {
     });
 
     drawPEBand(container, stock, cur);
-    fold(container);
+    fold(container, stock);
   }
 
   // NEU: Intelligenter Wechsel zwischen KGV und KUV (bei Verlusten)
@@ -941,7 +941,43 @@ window.App.StockChart = (function () {
       { title: 'RSI (14)', id: 'chart.rsi', desc: 'Überkauft oder überverkauft?' },
       { title: 'MACD (12/26/9)', id: 'chart.macd', desc: 'Trendwechsel-Signal mit Histogramm' }
     ];
-  function fold(root) { if (window.App.UI && window.App.UI.foldCards) window.App.UI.foldCards(root, FOLD_SPECS); }
+  /** Kernaussagen für die zugeklappten Chart-Karten, aus den Tageskursen berechnet. */
+  var lastStock = null;
+  function chartSummaries(stock) {
+    var out = {};
+    var hist = (stock && stock.chartHistory) || [];
+    var c = hist.map(function (p) { return Number(p.close); }).filter(function (v) { return v > 0; });
+    if (c.length < 30) return out;
+    var px = c[c.length - 1];
+    var pct = function (v) { return (v >= 0 ? '+' : '') + fmt(v, 1) + ' %'; };
+    var s50 = lastValid(sma(c, 50)), s200 = lastValid(sma(c, 200));
+    if (s200) out.price = 'Kurs ' + (px >= s200 ? 'über' : 'unter') + ' der 200-Tage-Linie (' + pct((px / s200 - 1) * 100) + ')' + (s50 ? ' · SMA 50 ' + (s50 >= s200 ? 'über' : 'unter') + ' SMA 200' : '');
+    else if (s50) out.price = 'Kurs ' + (px >= s50 ? 'über' : 'unter') + ' der 50-Tage-Linie (' + pct((px / s50 - 1) * 100) + ')';
+    var e20 = lastValid(ema(c, 20)), e50 = lastValid(ema(c, 50));
+    if (e20 && e50) out.ema = 'EMA 20 ' + (e20 >= e50 ? 'über' : 'unter') + ' EMA 50 · ' + (e20 >= e50 ? 'Aufwärtstrend' : 'Abwärtstrend');
+    var r = lastValid(rsi(c, 14));
+    if (r != null) out.rsi = 'RSI ' + fmt(r, 0) + ' · ' + (r < 30 ? 'überverkauft (Erholung möglich)' : r > 70 ? 'überkauft (Rücksetzer möglich)' : 'neutral');
+    var m = macd(c), ml = lastValid(m.line), msg = lastValid(m.signal);
+    if (ml != null && msg != null) out.macd = 'MACD ' + (ml >= msg ? 'über' : 'unter') + ' der Signallinie · ' + (ml >= msg ? 'Aufwärtsimpuls' : 'Abwärtsimpuls');
+    var hi = Math.max.apply(null, c.slice(-252)), lo = Math.min.apply(null, c.slice(-252));
+    out.candles = '52 Wochen: ' + pct((px / hi - 1) * 100) + ' unter Hoch, ' + pct((px / lo - 1) * 100) + ' über Tief';
+    return out;
+  }
+  var SUM_KEY = { 'chart.price': 'price', 'chart.ema': 'ema', 'chart.rsi': 'rsi', 'chart.macd': 'macd', 'chart.candles': 'candles' };
+  function fold(root, stock) {
+    if (!window.App.UI || !window.App.UI.foldCards) return;
+    if (stock) lastStock = stock;
+    var sums = {};
+    try { sums = chartSummaries(stock || lastStock); } catch (e) { sums = {}; }
+    var specs = FOLD_SPECS.map(function (sp) {
+      var k = SUM_KEY[sp.id];
+      if (!k || !sums[k]) return sp;
+      var o = {}; for (var x in sp) o[x] = sp[x];
+      o.summary = function () { return sums[k]; };
+      return o;
+    });
+    window.App.UI.foldCards(root, specs);
+  }
 
   return {
     fold: fold,

@@ -260,7 +260,7 @@ window.App.Catalysts = (function () {
       b.onclick = function () { filter = b.getAttribute('data-cat-f'); render(container, data, uni); };
     });
     container.querySelectorAll('[data-cat-t]').forEach(function (b) {
-      b.onclick = function () { window.App.Router.navigate('/stock/' + b.getAttribute('data-cat-t') + '/overview'); };
+      b.onclick = function () { window.App.UI.openStock(b.getAttribute('data-cat-t'), 'overview', 'catalysts'); };
     });
     var up = container.querySelector('#cat-update');
     if (up) up.onclick = function () { if (window.App.Sync) window.App.Sync.open({ highlight: 'update_catalysts.yml' }); };
@@ -344,8 +344,9 @@ window.App.Catalysts = (function () {
       div.id = 'stock-catalysts';
       div.style.cssText = 'padding:12px 14px;margin-bottom:12px;' + (g.direct.length ? 'border-left:3px solid #f59e0b;' : '');
       // Eingeklappt: nur Kopfzeile mit Anzahl; Zustand wird für alle Aktien gemerkt
-      var collapsed = true;
+      var collapsed = true, focusMe = false;
       try { collapsed = localStorage.getItem('app_cat_collapsed_v1') !== '0'; } catch (_) {}
+      try { if (sessionStorage.getItem('fold_focus') === 'catalysts') { collapsed = false; focusMe = true; sessionStorage.removeItem('fold_focus'); } } catch (_) {}
       var parts = [];
       if (g.direct.length) parts.push('<b style="color:#f59e0b;">' + g.direct.length + ' direkt</b>');
       if (g.branch.length) parts.push(g.branch.length + ' Branche');
@@ -383,6 +384,7 @@ window.App.Catalysts = (function () {
       var old = host.querySelector('#stock-catalysts');
       if (old) old.remove();
       host.insertBefore(div, host.firstChild);
+      if (focusMe) setTimeout(function () { div.scrollIntoView({ block: 'start', behavior: 'smooth' }); }, 200);
       div.querySelector('[data-cat-all]').onclick = function (e) { e.stopPropagation(); window.App.Router.navigate('/catalysts'); };
     });
   }

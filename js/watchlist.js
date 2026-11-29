@@ -423,12 +423,9 @@ window.App.Watchlist = (function () {
         listEl.querySelectorAll('[data-del]').forEach(function (btn) {
           btn.onclick = function () {
             var name = btn.getAttribute('data-del');
-            if (pendingDelete !== name) { pendingDelete = name; redraw(); return; }
-            D.removeGroup(name);
             if (currentGroupFilter === name) currentGroupFilter = null;
             pendingDelete = null;
-            redraw();
-            window.App.UI.toast('Gruppe „' + name + '“ gelöscht');
+            window.App.UI.withUndo('Gruppe „' + name + '“ gelöscht', function () { D.removeGroup(name); }, redraw);
           };
         });
       }
@@ -464,6 +461,8 @@ window.App.Watchlist = (function () {
         if (e.target.closest('.star-btn')) return;
         if (e.target.closest('.wl-group-assign')) return;
         var ticker = card.getAttribute('data-ticker');
+        // Tipp auf das Strategie-Signal: direkt zur Strategie
+        if (e.target.closest('[data-sig-ticker]')) { window.App.UI.openStock(ticker, 'strategy'); return; }
         window.App.Data.setLastTicker(ticker);
         window.App.Router.navigate('/stock/' + ticker + '/overview');
       };
@@ -473,8 +472,9 @@ window.App.Watchlist = (function () {
       btn.onclick = function (e) {
         e.stopPropagation();
         var ticker = btn.getAttribute('data-remove-star');
-        window.App.Data.toggleWatchlist(ticker);
-        initView();
+        window.App.UI.withUndo(ticker + ' aus der Watchlist entfernt', function () {
+          window.App.Data.toggleWatchlist(ticker);
+        }, function () { initView(); });
       };
     });
   }
