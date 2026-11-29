@@ -24,7 +24,8 @@ window.App.StrategyScanner = (function () {
     { key: 'watch', label: 'Meine Watchlist' },
     { key: 'top30', label: 'Top 30 nach Börsenwert' },
     { key: 'top80', label: 'Top 80 nach Börsenwert' },
-    { key: 'all', label: 'Alle Aktien des Universums' }
+    { key: 'all', label: 'Alle Aktien des Universums' },
+    { key: 'custom', label: 'Top-Treffer der automatischen Suche' }
   ];
 
   var state = {
@@ -171,6 +172,11 @@ window.App.StrategyScanner = (function () {
   /* ---------- Aktienauswahl und Laden ---------- */
   function pickTickers(universe) {
     var D = window.App.Data, list = universe.slice();
+    if (state.selection === 'custom' && (state.customTickers || []).length) {
+      var byC = {};
+      universe.forEach(function (u) { byC[String(u.ticker).toUpperCase()] = u; });
+      return (state.customTickers || []).map(function (t) { return byC[t] || { ticker: t, name: t, sector: '' }; });
+    }
     if (state.selection === 'watch') {
       var w = (D.getWatchlist ? D.getWatchlist() : []).map(function (t) { return String(t).toUpperCase(); });
       var byT = {};
@@ -480,5 +486,17 @@ window.App.StrategyScanner = (function () {
     });
   }
 
-  return { mount: mount };
+  /** Scanner mit einer festen Liste starten (z. B. Top 10 der automatischen Suche): alle Strategien, Signal heute. */
+  function scanTickers(slot, tickers) {
+    if (!slot) return;
+    state.customTickers = (tickers || []).map(function (t) { return String(t).toUpperCase(); });
+    state.selection = 'custom';
+    state.mode = 'all';
+    mount(slot, { startCollapsed: false });
+    var b = slot.querySelector('#scan-run');
+    if (b) b.click();
+    slot.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }
+
+  return { mount: mount, scanTickers: scanTickers };
 })();

@@ -454,6 +454,8 @@ window.App.Screener = (function () {
     if (filterOpenBtn) filterOpenBtn.onclick = openSheet;
     var moreFilters = document.getElementById('screener-more-filters');
     if (moreFilters) moreFilters.onclick = openSheet;
+    var apEntry = document.getElementById('screener-autopick');
+    if (apEntry) apEntry.onclick = function () { window.App.Router.navigate('/top'); };
     var startHint = document.getElementById('screener-start-hint');
     if (startHint) startHint.onclick = function () { window.App.Router.navigate('/strategies'); };
     var moreBtn = document.getElementById('screener-more-btn');
@@ -1477,6 +1479,7 @@ window.App.Screener = (function () {
           '</button>' +
         '</div>' +
 
+        (window.App.AutoPick ? window.App.AutoPick.entryCardHtml() : '') +
         ((window.App.UI && window.App.UI.isExpert && window.App.UI.isExpert()) ? '' :
           '<button class="scr-start-hint" id="screener-start-hint" type="button"><span>🧭 <b>Unsicher, wo du anfangen sollst?</b> Fertige Strategien: Value, Dividende, Buy the Dip …</span><span aria-hidden="true">›</span></button>') +
         '<div class="horizontal-scroll-row">' + chips + '</div>' +

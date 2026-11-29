@@ -28,6 +28,7 @@ window.App.UI = (function () {
       label: 'Entdecken',
       items: [
         { id: 'screener', label: 'Filter', route: '/screener' },
+        { id: 'top', label: '✨ Top', route: '/top' },
         { id: 'ai', label: 'KI', route: '/ai' },
         { id: 'strategies', label: 'Strategien', route: '/strategies' },
         { id: 'backtest', label: 'Backtest', route: '/backtest' },
@@ -50,7 +51,7 @@ window.App.UI = (function () {
 
   var SECTION_GROUP = {
     market: 'markt', macro: 'markt', catalysts: 'markt',
-    screener: 'entdecken', ai: 'entdecken', strategies: 'entdecken', backtest: 'entdecken', compare: 'entdecken',
+    screener: 'entdecken', top: 'entdecken', ai: 'entdecken', strategies: 'entdecken', backtest: 'entdecken', compare: 'entdecken',
     watchlist: 'watchlist',
     portfolio: 'depot', dividends: 'depot', journal: 'depot'
   };
@@ -110,6 +111,8 @@ window.App.UI = (function () {
     html += '</div>';
     el.innerHTML = html;
     el.style.display = '';
+    var act = el.querySelector('.segbar-btn.active');
+    if (act && act.scrollIntoView) { try { act.scrollIntoView({ inline: 'nearest', block: 'nearest' }); } catch (e) {} }
   }
 
   /** Bottom-Nav: aktiven Bereich markieren und Ziel = zuletzt besuchte Unterseite. */
