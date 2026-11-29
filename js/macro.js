@@ -1,6 +1,6 @@
 /**
  * js/macro.js – Makro-Umfeld (Markt-Tab)
- * Zeigt Zinsen, Inflation, VIX, EUR/USD, Arbeitsmarkt, Kreditaufschläge und Kreditausfälle aus
+ * Zeigt Zinsen, Inflation, Energie, Rohstoffe, VIX, EUR/USD, Arbeitsmarkt, Kreditaufschläge und Kreditausfälle aus
  * data/macro.json (erzeugt von scripts/fetch_macro.py, Workflow "Makro-Daten aktualisieren").
  * Die Ampel basiert auf einfachen Faustregeln, keine Prognose und keine Anlageberatung.
  */
@@ -9,8 +9,8 @@ window.App = window.App || {};
 window.App.Macro = (function () {
   'use strict';
 
-  var GROUP_ORDER = ['Zinsen', 'Inflation', 'Marktangst', 'Wechselkurs', 'Arbeitsmarkt', 'Kreditaufschläge', 'Kreditausfälle'];
-  var GROUP_ICON = { 'Zinsen': '🏦', 'Inflation': '🛒', 'Marktangst': '😨', 'Wechselkurs': '💱', 'Arbeitsmarkt': '👷', 'Kreditaufschläge': '📉', 'Kreditausfälle': '🏠' };
+  var GROUP_ORDER = ['Zinsen', 'Inflation', 'Energie', 'Rohstoffe', 'Marktangst', 'Wechselkurs', 'Arbeitsmarkt', 'Kreditaufschläge', 'Kreditausfälle'];
+  var GROUP_ICON = { 'Zinsen': '🏦', 'Inflation': '🛒', 'Energie': '🛢️', 'Rohstoffe': '🪙', 'Marktangst': '😨', 'Wechselkurs': '💱', 'Arbeitsmarkt': '👷', 'Kreditaufschläge': '📉', 'Kreditausfälle': '🏠' };
   var COLORS = { ok: 'var(--tag-green, #10b981)', warn: 'var(--tag-yellow, #f59e0b)', bad: 'var(--tag-red, #ef4444)', neutral: 'var(--text-dim, #94a3b8)' };
   var LABEL = { ok: 'unauffällig', warn: 'erhöht', bad: 'kritisch', neutral: 'neutral' };
 
@@ -252,7 +252,9 @@ window.App.Macro = (function () {
     var col = COLORS[it.signal] || COLORS.neutral;
     var val = fmt(it.value, it.decimals) + (it.unit && it.unit !== 'Pp' ? ' ' + it.unit : it.unit === 'Pp' ? ' Pp' : '');
     var d = it.delta;
-    var dTxt = (d == null) ? '' : ((d >= 0 ? '+' : '') + fmt(d, Math.max(it.decimals, 1)) + ' ' + (it.deltaLabel || ''));
+    var dTxt = (d == null) ? '' : (it.deltaUnit === '%'
+      ? ((d >= 0 ? '+' : '') + fmt(d, 1) + ' % ' + (it.deltaLabel || ''))
+      : ((d >= 0 ? '+' : '') + fmt(d, Math.max(it.decimals, 1)) + ' ' + (it.deltaLabel || '')));
     var hasSeries = Array.isArray(it.series) && it.series.length >= 2;
     var chartOpen = hasSeries && !!openCharts[it.id];
 
