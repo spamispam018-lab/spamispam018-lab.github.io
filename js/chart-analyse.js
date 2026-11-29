@@ -1076,7 +1076,11 @@ window.App.ChartAnalyse = (function () {
     g.textAlign = 'right'; g.fillText('Heute', W - R, H - 5);
   }
 
-  function mount(slot, stock, period) {
+  /**
+   * mode: undefined = Chart-Analyse ohne Risk/Reward-Rechner (Chart-Tab),
+   *       'rr' = nur der Risk/Reward-Rechner (eigene Seite "Risk/Reward").
+   */
+  function mount(slot, stock, period, mode) {
     if (!slot || !stock) return;
     var A = null;
     try { A = analyse(stock, period); } catch (e) { A = null; if (window.console) console.error('ChartAnalyse', e); }
@@ -1086,13 +1090,21 @@ window.App.ChartAnalyse = (function () {
     var savedScroll = oldToolbar ? oldToolbar.scrollLeft : 0;
     
     var cur = (stock.quote && stock.quote.currency) || 'EUR';
-    slot.innerHTML = scoreCard(A) + cycleCard(A) + patternsCard(A, cur) + signalsCard(A, cur) + rrCard(A, stock, cur);
+    slot.innerHTML = mode === 'rr'
+      ? rrPeriodBar(period) + rrCard(A, stock, cur)
+      : scoreCard(A) + cycleCard(A) + patternsCard(A, cur) + signalsCard(A, cur);
     
     var newToolbar = slot.querySelector('#ca-tools-toolbar');
     if (newToolbar && savedScroll > 0) newToolbar.scrollLeft = savedScroll;
     
     bindTerms(slot);
-    draw(slot.querySelector('#ca-canvas'), A);
+    if (mode === 'rr') {
+      [].forEach.call(slot.querySelectorAll('[data-rr-period]'), function (b) {
+        b.onclick = function () { ui.rrPeriod = b.getAttribute('data-rr-period'); saveUi(); mount(slot, stock, ui.rrPeriod, 'rr'); };
+      });
+    }
+    var cv0 = slot.querySelector('#ca-canvas');
+    if (cv0) draw(cv0, A);
     var cycCanvas = slot.querySelector('#ca-cycle-canvas'), cycData = getCyclePhase(A);
     if (cycCanvas && cycData) renderCycleChart(cycCanvas, cycData, A);
     
@@ -1111,13 +1123,13 @@ window.App.ChartAnalyse = (function () {
           else { lastClickedToolTerm = null; }
         }
         saveUi();
-        mount(slot, stock, period);
+        mount(slot, stock, period, mode);
       };
     });
     
     function num2(id, key, min) {
       var el = slot.querySelector(id);
-      if (el) el.onchange = function () { var v = parseFloat(String(el.value).replace(',', '.')); if (isFinite(v) && v >= min) { ui[key] = v; saveUi(); mount(slot, stock, period); } };
+      if (el) el.onchange = function () { var v = parseFloat(String(el.value).replace(',', '.')); if (isFinite(v) && v >= min) { ui[key] = v; saveUi(); mount(slot, stock, period, mode); } };
     }
     num2('#ca-cap', 'capital', 1); num2('#ca-risk', 'risk', 0.1);
 
@@ -1129,9 +1141,24 @@ window.App.ChartAnalyse = (function () {
         ui.target = btn.getAttribute('data-target');
         lastClickedToolTerm = null;
         saveUi();
-        mount(slot, stock, period);
+        mount(slot, stock, period, mode);
       };
     });
+  }
+
+  /** Zeitraum für Unterstützungen, Widerstände und ATR auf der Risk/Reward-Seite. */
+  function rrPeriodBar(period) {
+    var P = [['3M', '3 Monate'], ['6M', '6 Monate'], ['1Y', '1 Jahr']];
+    return '<div class="card" style="padding:10px 14px;"><div style="font-size:0.72rem;color:var(--text-dim);margin-bottom:6px;">Zeitraum für Unterstützungen, Widerstände und ATR</div>' +
+      '<div class="horizontal-scroll-row" style="margin-bottom:0;padding-bottom:0;">' + P.map(function (x) {
+        return '<button class="chip-btn ' + (period === x[0] ? 'active' : '') + '" data-rr-period="' + x[0] + '" style="flex-shrink:0;">' + x[1] + '</button>';
+      }).join('') + '</div></div>';
+  }
+
+  /** Eigene Seite: nur der Risk/Reward-Rechner. */
+  function mountRR(slot, stock) {
+    var per = ui.rrPeriod || '6M';
+    mount(slot, stock, per, 'rr');
   }
 
   function promptText(stock) {
@@ -1156,5 +1183,5 @@ window.App.ChartAnalyse = (function () {
     return s + '. ';
   }
 
-  return { mount: mount, promptText: promptText, _analyse: analyse, _zigzag: zigzag };
+  return { mount: mount, mountRR: mountRR, promptText: promptText, _analyse: analyse, _zigzag: zigzag };
 })();
