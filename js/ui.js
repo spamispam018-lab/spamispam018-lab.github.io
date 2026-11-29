@@ -28,7 +28,7 @@ window.App.UI = (function () {
       label: 'Entdecken',
       items: [
         { id: 'screener', label: 'Filter', route: '/screener' },
-        { id: 'top', label: '✨ Top', route: '/top' },
+        { id: 'top', label: 'Top', route: '/top' },
         { id: 'ai', label: 'KI', route: '/ai' },
         { id: 'strategies', label: 'Strategien', route: '/strategies' },
         { id: 'backtest', label: 'Backtest', route: '/backtest' },
