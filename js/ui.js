@@ -788,3 +788,71 @@ document.addEventListener('click', function (e) {
     dy = 0;
   });
 })();
+
+// ---------- Auswahllisten im App-Design ----------
+// Statt der System-Auswahl (dunkler Android-Dialog) öffnet jedes <select> ein Auswahl-Sheet der App.
+// Tastatur-Bedienung bleibt nativ; mit data-native="1" bleibt ein Select ganz beim System-Dialog.
+(function () {
+  function labelFor(sel) {
+    if (sel.getAttribute('aria-label')) return sel.getAttribute('aria-label');
+    if (sel.id) {
+      var l = document.querySelector('label[for="' + sel.id + '"]');
+      if (l && l.textContent.trim()) return l.textContent.trim();
+    }
+    var wrapL = sel.closest('label');
+    if (wrapL && wrapL.textContent.trim()) return wrapL.textContent.trim().split('\n')[0];
+    return 'Auswählen';
+  }
+  function openFor(sel) {
+    var UI = window.App.UI, esc = UI.esc;
+    var html = '<div class="sheet-header"><h3 style="font-size:1.05rem;font-weight:700;">' + esc(labelFor(sel)) + '</h3></div><div class="sel-list" role="listbox">';
+    Array.prototype.forEach.call(sel.children, function (ch) {
+      if (ch.tagName === 'OPTGROUP') {
+        html += '<div class="sel-group">' + esc(ch.label) + '</div>';
+        Array.prototype.forEach.call(ch.children, function (o) { html += optHtml(o); });
+      } else if (ch.tagName === 'OPTION') html += optHtml(ch);
+    });
+    html += '</div>';
+    function optHtml(o) {
+      if (o.hidden) return '';
+      var on = o.value === sel.value;
+      return '<button type="button" class="sel-opt' + (on ? ' on' : '') + '" role="option" aria-selected="' + on + '" data-sel-v="' + esc(o.value) + '"' + (o.disabled ? ' disabled' : '') + '>' +
+        '<span>' + esc(o.textContent) + '</span><span class="sel-check" aria-hidden="true">' + (on ? '✓' : '') + '</span></button>';
+    }
+    UI.openSheet(html, function (root) {
+      root.querySelectorAll('[data-sel-v]').forEach(function (b) {
+        b.onclick = function () {
+          var v = b.getAttribute('data-sel-v');
+          UI.closeSheet();
+          if (sel.value !== v) {
+            sel.value = v;
+            sel.dispatchEvent(new Event('input', { bubbles: true }));
+            sel.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        };
+      });
+      var cur = root.querySelector('.sel-opt.on');
+      if (cur) setTimeout(function () { cur.scrollIntoView({ block: 'center' }); }, 60);
+    });
+  }
+  function target(e) {
+    var sel = e.target && e.target.closest ? e.target.closest('select') : null;
+    if (!sel || sel.disabled || sel.multiple || sel.getAttribute('data-native') === '1') return null;
+    if (sel.closest('.bottom-sheet, #ui-sheet')) return null;          // im Sheet selbst kein zweites Sheet
+    return sel;
+  }
+  var last = 0;
+  function handler(e) {
+    var sel = target(e);
+    if (!sel) return;
+    e.preventDefault();
+    if (Date.now() - last < 400) return;                                  // touchstart + mousedown nur einmal
+    last = Date.now();
+    try { sel.focus({ preventScroll: true }); } catch (_) {}
+    openFor(sel);
+  }
+  document.addEventListener('touchstart', handler, { passive: false });
+  document.addEventListener('mousedown', handler);
+  document.addEventListener('click', function (e) { if (target(e)) e.preventDefault(); });
+  window.App.UI.selectSheet = openFor;
+})();

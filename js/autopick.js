@@ -301,7 +301,7 @@ window.App.AutoPick = (function () {
         '<div style="font-size:.78rem;color:var(--text-dim);line-height:1.45;">Die App bewertet jede Aktie in 11 Bereichen – von Bewertung über Trend bis Nachrichten – und sortiert die besten nach oben.</div></div></div>' +
       '<div class="card">' +
         '<div style="font-size:.72rem;font-weight:800;color:var(--text-dim);text-transform:uppercase;margin-bottom:6px;">1 · Wo suchen?</div>' +
-        '<select id="ap-seg" class="sort-select" style="width:100%;height:42px;">' + segOpts + '</select>' +
+        '<select id="ap-seg" class="sort-select" aria-label="Wo suchen?" style="width:100%;height:42px;">' + segOpts + '</select>' +
         '<label class="ap-check"><input type="checkbox" id="ap-noetf"' + (state.noEtf ? ' checked' : '') + '> ETFs ausblenden</label>' +
         '<div style="font-size:.72rem;font-weight:800;color:var(--text-dim);text-transform:uppercase;margin:14px 0 6px;">2 · Was ist dir wichtig?</div>' +
         '<div class="ap-profs">' + prof + '</div>' +
