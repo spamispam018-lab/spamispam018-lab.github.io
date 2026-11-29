@@ -28,13 +28,17 @@ window.App.Market = (function () {
   
   // Mapping: Sektorname -> Ticker der passenden ETFs
   var SECTOR_ETFS = {
-    'Technology': ['QDVE.DE', 'XDWT.DE'],
+    'Technology': ['QDVE.DE', 'XDWT.DE', 'QQQ'],
     'Healthcare': ['WHEA.DE'],
     'Consumer Defensive': ['WSCA.DE'],
     'Financial Services': ['XDWF.DE'],
     'Real Estate': ['IUSP.DE'],
     'Energy': ['WNRG.DE', 'QDVF.DE', 'XDW0.DE'],
     'Communication Services': ['IU5C.DE', 'XWTS.DE']
+  };
+  // Hinweis für ETFs, die keine reinen Sektor-ETFs sind
+  var ETF_NOTE = {
+    'QQQ': 'Nasdaq-100 · tech-lastig, kein reiner Sektor-ETF'
   };
 
   var state = { period: 'perf1m', sector: null, industry: null, largeOnly: true };
@@ -508,7 +512,7 @@ window.App.Market = (function () {
             '<div class="etf-card" data-mk-ticker="' + esc(etf.ticker) + '">' +
               '<div>' +
                 '<div style="font-weight:700;font-size:0.85rem;color:var(--text-main);">' + esc(etf.name) + '</div>' +
-                '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:2px;">Ticker: ' + esc(etf.ticker) + '</div>' +
+                '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:2px;">Ticker: ' + esc(etf.ticker) + (ETF_NOTE[etf.ticker] ? ' · ' + esc(ETF_NOTE[etf.ticker]) : '') + '</div>' +
               '</div>' +
               '<div style="text-align:right;">' +
                 '<div style="font-weight:700;font-variant-numeric:tabular-nums;font-size:0.85rem;">' + window.App.Format.currency(etf.price) + '</div>' +
