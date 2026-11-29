@@ -423,6 +423,12 @@ window.App.UI = (function () {
       var key = btn.getAttribute('data-info');
       var entry = (container.__infoDict || {})[key];
       if (!entry && window.App.Glossary) entry = window.App.Glossary.entry(key);
+      else if (entry && window.App.Glossary && window.App.Glossary.example) {
+        // Eigene Erklärung des Moduls + Beispiel mit der geöffneten Aktie aus dem Glossar
+        var gk = { cagr: 'cagr', maxdd: 'maxdd', sharpe: 'sharpe', vol: 'volatility', beta: 'beta', rsi: 'rsi' }[key] || key;
+        var ex = window.App.Glossary.example(gk);
+        if (ex) entry = { title: entry.title, text: entry.text + '<div class="gl-ex">Bei ' + esc(ex.ticker) + ': <b>' + esc(ex.text) + '</b></div>' };
+      }
       if (!entry) return;
 
       var open = btn.__infoBox && btn.__infoBox.parentNode;
@@ -687,3 +693,95 @@ window.App.UI = (function () {
 // Globale ⓘ-Erklärungen: Knöpfe ohne eigenes Wörterbuch nutzen das zentrale Glossar
 if (document.body) window.App.UI.bindInfo(document.body, {});
 else document.addEventListener('DOMContentLoaded', function () { window.App.UI.bindInfo(document.body, {}); });
+
+// ---------- Einheitliches ⋯-Menü für Nebenaktionen ----------
+// <button class="more-menu-btn" data-more-title="…"> öffnet ein Aktions-Sheet aus den Knöpfen mit data-more-label
+// im selben [data-more-host]; die Knöpfe selbst bleiben unsichtbar und behalten ihre Funktion.
+window.App.UI.moreButton = function (title) {
+  return '<button type="button" class="scr-more-btn more-menu-btn" data-more-title="' + window.App.UI.esc(title || 'Weitere Aktionen') + '" aria-label="' + window.App.UI.esc(title || 'Weitere Aktionen') + '">' +
+    '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg></button>';
+};
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('.more-menu-btn');
+  if (!b) return;
+  var host = b.closest('[data-more-host]');
+  if (!host) return;
+  e.preventDefault(); e.stopPropagation();
+  var items = Array.prototype.map.call(host.querySelectorAll('[data-more-label]'), function (x) {
+    return { label: x.getAttribute('data-more-label'), desc: x.getAttribute('data-more-desc') || '', onClick: function () { x.click(); } };
+  });
+  window.App.UI.actionSheet(b.getAttribute('data-more-title') || 'Weitere Aktionen', items);
+});
+
+// ---------- Leere Ansichten: Knöpfe zum nächsten Schritt ----------
+// data-empty-go="/route" navigiert, data-empty-focus="id" springt zum Eingabefeld, data-empty-search öffnet die Suche.
+document.addEventListener('click', function (e) {
+  var b = e.target.closest && e.target.closest('[data-empty-go],[data-empty-focus],[data-empty-search]');
+  if (!b) return;
+  if (b.hasAttribute('data-empty-search')) { if (window.App.CommandPalette) window.App.CommandPalette.open(); return; }
+  var go = b.getAttribute('data-empty-go');
+  if (go) { window.App.Router.navigate(go); return; }
+  var f = document.getElementById(b.getAttribute('data-empty-focus'));
+  if (f) { f.scrollIntoView({ block: 'center', behavior: 'smooth' }); try { f.focus({ preventScroll: true }); } catch (_) { f.focus(); } }
+});
+
+// ---------- Nach unten ziehen zum Aktualisieren (Pull-to-Refresh) ----------
+// Ganz oben auf der Seite nach unten ziehen: Markt lädt alle Kurse, Aktien-Detail den Live-Kurs,
+// alle anderen Seiten werden neu aufgebaut.
+(function () {
+  if (!('ontouchstart' in window)) return;
+  var ind = null, startY = 0, startX = 0, dy = 0, active = false, busy = false;
+  var TH = 70;
+  function el() {
+    if (ind) return ind;
+    ind = document.createElement('div');
+    ind.className = 'ptr-ind';
+    ind.innerHTML = '<span class="ptr-ico">↻</span><span class="ptr-txt">Zum Aktualisieren ziehen</span>';
+    document.body.appendChild(ind);
+    return ind;
+  }
+  function blocked(t) {
+    if (document.body.classList.contains('sheet-open')) return true;
+    if (document.querySelector('#cmdk-modal[style*="flex"]')) return true;
+    return !!(t.closest && t.closest('input, textarea, select, canvas, .horizontal-scroll-row, .bottom-sheet, .no-ptr'));
+  }
+  function refresh() {
+    var mk = document.getElementById('mk-refresh-all');
+    if (mk && !/Abbrechen/.test(mk.textContent)) { mk.click(); return 'Kurse werden geladen'; }
+    var st = document.getElementById('btn-refresh-stock');
+    if (st) { st.click(); return 'Live-Kurs wird abgerufen'; }
+    if (window.App.Router && window.App.Router.reload) window.App.Router.reload();
+    return 'Aktualisiert';
+  }
+  document.addEventListener('touchstart', function (e) {
+    if (busy || e.touches.length !== 1 || (window.scrollY || document.documentElement.scrollTop) > 0 || blocked(e.target)) { active = false; return; }
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX; dy = 0; active = true;
+  }, { passive: true });
+  document.addEventListener('touchmove', function (e) {
+    if (!active) return;
+    dy = e.touches[0].clientY - startY;
+    var dx = Math.abs(e.touches[0].clientX - startX);
+    if (dy <= 0 || dx > dy || (window.scrollY || 0) > 0) { if (ind) ind.classList.remove('show'); if (dy < 0 || dx > dy) active = false; return; }
+    var i = el(), h = Math.min(dy * 0.5, 80);
+    i.classList.add('show');
+    i.style.transform = 'translate(-50%,' + (h - 40) + 'px)';
+    i.classList.toggle('ready', dy > TH);
+    i.querySelector('.ptr-txt').textContent = dy > TH ? 'Loslassen zum Aktualisieren' : 'Zum Aktualisieren ziehen';
+    i.querySelector('.ptr-ico').style.transform = 'rotate(' + Math.min(dy * 2.5, 360) + 'deg)';
+  }, { passive: true });
+  document.addEventListener('touchend', function () {
+    if (!active) return;
+    active = false;
+    var i = ind;
+    if (!i) return;
+    if (dy > TH) {
+      busy = true;
+      i.classList.add('loading');
+      i.querySelector('.ptr-txt').textContent = refresh();
+      setTimeout(function () { i.classList.remove('show', 'ready', 'loading'); i.style.transform = ''; busy = false; }, 1100);
+    } else {
+      i.classList.remove('show', 'ready'); i.style.transform = '';
+    }
+    dy = 0;
+  });
+})();

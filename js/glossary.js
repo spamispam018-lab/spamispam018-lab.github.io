@@ -84,6 +84,82 @@ window.App.Glossary = (function () {
 
   function get(key) { return G[key] || null; }
 
+  /* ---------- Beispiel mit der gerade geöffneten Aktie ---------- */
+  function num(v, d) { return window.App.Format ? window.App.Format.number(v, d) : String(v); }
+  function pc(v, d) { return (v >= 0 ? '+' : '') + num(v, d == null ? 1 : d) + ' %'; }
+  function closesOf(st, n) {
+    var c = ((st && st.chartHistory) || []).map(function (p) { return Number(p.close); }).filter(function (v) { return v > 0; });
+    return n ? c.slice(-n) : c;
+  }
+  function volStats(st) {
+    var c = closesOf(st, 253);
+    if (c.length < 60) return null;
+    var r = [], i, peak = c[0], dd = 0;
+    for (i = 1; i < c.length; i++) r.push(c[i] / c[i - 1] - 1);
+    var m = r.reduce(function (a, b) { return a + b; }, 0) / r.length;
+    var sd = Math.sqrt(r.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (r.length - 1));
+    for (i = 0; i < c.length; i++) { if (c[i] > peak) peak = c[i]; dd = Math.min(dd, c[i] / peak - 1); }
+    return { vol: sd * Math.sqrt(252) * 100, dd: dd * 100, sharpe: sd > 0 ? (m * 252 - 0.02) / (sd * Math.sqrt(252)) : null, ret: (c[c.length - 1] / c[0] - 1) * 100 };
+  }
+  var EX = {
+    pe: function (s) { var v = (s.ratios || {}).peTrailing; return v > 0 ? 'KGV ' + num(v, 1) : null; },
+    forwardpe: function (s) { var v = (s.ratios || {}).peForward; return v > 0 ? 'Forward-KGV ' + num(v, 1) : null; },
+    peg: function (s) { var v = (s.ratios || {}).pegRatio; return v > 0 ? 'PEG ' + num(v, 2) : null; },
+    divyield: function (s) { var v = (s.ratios || {}).dividendYield; return v != null ? 'Dividendenrendite ' + num(v, 2) + ' %' : null; },
+    beta: function (s) { var v = (s.ratios || {}).beta; return v != null && isFinite(v) ? 'Beta ' + num(v, 2) + (v > 1.1 ? ' – schwankt stärker als der Markt' : v < 0.9 ? ' – ruhiger als der Markt' : ' – etwa wie der Markt') : null; },
+    margin: function (s) { var v = (s.ratios || {}).profitMargins; if (v == null) return null; v = Math.abs(v) < 5 ? v * 100 : v; return 'Nettomarge ' + num(v, 1) + ' %'; },
+    target: function (s) { var t = ((s.analysts || {}).targets || {}).mean, p = (s.quote || {}).price; return t > 0 && p > 0 ? 'Ø-Kursziel ' + num(t, 2) + ' → ' + pc((t / p - 1) * 100, 0) : null; },
+    volatility: function (s) { var v = volStats(s); return v ? 'Schwankung ' + num(v.vol, 0) + ' % p. a. (letztes Jahr)' : null; },
+    maxdd: function (s) { var v = volStats(s); return v ? 'Größter Rückgang im letzten Jahr ' + num(v.dd, 1) + ' %' : null; },
+    sharpe: function (s) { var v = volStats(s); return v && v.sharpe != null ? 'Sharpe im letzten Jahr ' + num(v.sharpe, 2) + ' (Kaufen und halten)' : null; },
+    cagr: function (s) { var v = volStats(s); return v ? 'Rendite im letzten Jahr ' + pc(v.ret) : null; },
+    rsi: function (s) {
+      var Q = window.App.Quant, c = closesOf(s, 300);
+      if (!Q || c.length < 30) return null;
+      var r = Q.rsi(c, 14), v = r[r.length - 1];
+      return v != null ? 'RSI(14) ' + num(v, 0) + (v < 30 ? ' – überverkauft' : v > 70 ? ' – überkauft' : ' – neutral') : null;
+    },
+    sma: function (s) {
+      var Q = window.App.Quant, c = closesOf(s);
+      if (!Q || c.length < 200) return null;
+      var m = Q.sma(c, 200), v = m[m.length - 1], px = c[c.length - 1];
+      return v ? 'Kurs ' + pc((px / v - 1) * 100) + (px >= v ? ' über' : ' unter') + ' der 200-Tage-Linie' : null;
+    },
+    vwap: function (s) {
+      var Q = window.App.Quant, h = (s.chartHistory || []).slice(-260);
+      if (!Q || !Q.rollingVwap || h.length < 60) return null;
+      var c = h.map(function (p) { return Number(p.close); }), v = h.map(function (p) { return Number(p.volume) || 0; });
+      var w = Q.rollingVwap(c, v, 50), x = w[w.length - 1], px = c[c.length - 1];
+      return x ? 'Kurs ' + pc((px / x - 1) * 100) + (px >= x ? ' über' : ' unter') + ' dem VWAP (50 Tage)' : null;
+    },
+    obv: function (s) {
+      var Q = window.App.Quant, h = (s.chartHistory || []).slice(-260);
+      if (!Q || !Q.obvSeries || h.length < 60) return null;
+      var c = h.map(function (p) { return Number(p.close); }), v = h.map(function (p) { return Number(p.volume) || 0; });
+      if (!v.some(function (x) { return x > 0; })) return null;
+      var o = Q.obvSeries(c, v), m = Q.sma(o, 50), a = o[o.length - 1], b = m[m.length - 1];
+      return b != null ? 'OBV ' + (a > b ? 'über' : 'unter') + ' seinem 50-Tage-Schnitt – ' + (a > b ? 'Kaufdruck überwiegt' : 'Verkaufsdruck überwiegt') : null;
+    },
+    high52: function (s) { var c = closesOf(s, 252); if (c.length < 60) return null; var hi = Math.max.apply(null, c); return 'Kurs ' + pc((c[c.length - 1] / hi - 1) * 100) + ' unter dem 52-Wochen-Hoch'; },
+    momentum: function (s) { var c = closesOf(s, 127); return c.length > 100 ? '6 Monate: ' + pc((c[c.length - 1] / c[0] - 1) * 100) : null; },
+    putcall: function (s) { var o = (s.options || {}).summary; return o && o.putCallRatio != null ? 'Put/Call ' + num(o.putCallRatio, 2) : null; },
+    insider: function (s) {
+      var tr = ((s.insider || {}).trades) || [];
+      if (!tr.length) return null;
+      var b = tr.filter(function (t) { return t.type === 'Buy'; }).length, x = tr.filter(function (t) { return t.type === 'Sell'; }).length;
+      return b + ' Käufe, ' + x + ' Verkäufe in den gemeldeten Daten';
+    }
+  };
+  /** Beispiel-Satz für die geöffnete Aktie oder null. */
+  function example(key) {
+    var cur = window.App.CurrentStock ? window.App.CurrentStock() : null;
+    if (!cur || !EX[key]) return null;
+    try {
+      var t = EX[key](cur);
+      return t ? { ticker: cur.ticker || (cur.quote && cur.quote.symbol) || '', text: t } : null;
+    } catch (e) { return null; }
+  }
+
   /** HTML-Text für eine Info-Box (Erklärung + Faustregeln). */
   function textHtml(e) {
     var esc = window.App.UI ? window.App.UI.esc : function (s) { return s; };
@@ -95,7 +171,9 @@ window.App.Glossary = (function () {
   /** Eintrag im Format von UI.bindInfo ({ title, text }). */
   function entry(key) {
     var e = G[key];
-    return e ? { title: e.title, text: textHtml(e) } : null;
+    if (!e) return null;
+    var ex = example(key), esc = window.App.UI ? window.App.UI.esc : function (x) { return x; };
+    return { title: e.title, text: textHtml(e) + (ex ? '<div class="gl-ex">Bei ' + esc(ex.ticker) + ': <b>' + esc(ex.text) + '</b></div>' : '') };
   }
 
   /** Sheet mit allen Begriffen, gruppiert, mit Suche. focusKey klappt einen Begriff direkt auf. */
@@ -110,7 +188,7 @@ window.App.Glossary = (function () {
       html += '<div class="gl-group" data-gl-group><div class="gl-group-title">' + esc(g) + '</div>';
       groups[g].forEach(function (k) {
         var e = G[k];
-        html += '<details class="gl-item" data-gl="' + k + '"' + (k === focusKey ? ' open' : '') + '><summary>' + esc(e.title) + '</summary><div class="gl-text">' + textHtml(e) + '</div></details>';
+        html += '<details class="gl-item" data-gl="' + k + '"' + (k === focusKey ? ' open' : '') + '><summary>' + esc(e.title) + '</summary><div class="gl-text">' + entry(k).text + '</div></details>';
       });
       html += '</div>';
     });
@@ -137,5 +215,5 @@ window.App.Glossary = (function () {
     });
   }
 
-  return { get: get, entry: entry, open: open, all: G };
+  return { get: get, entry: entry, open: open, example: example, all: G };
 })();

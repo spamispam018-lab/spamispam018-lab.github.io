@@ -238,7 +238,8 @@ window.App.Alerts = (function () {
 
       html += '<div style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 8px;">Aktive Alarme (' + active.length + ')</div>';
       if (!active.length) {
-        html += '<div class="state-box" style="margin-bottom: 14px;"><div style="font-size: 0.8rem;">Keine aktiven Alarme.</div></div>';
+        html += '<div class="state-box" style="margin-bottom: 14px;"><div style="font-size: 0.8rem;">Keine aktiven Alarme. Lass dich benachrichtigen, wenn eine Aktie deinen Zielkurs erreicht.</div>' +
+          '<div class="empty-actions">' + '<button type="button" class="chip-btn active empty-btn" data-empty-focus="al-in-ticker">🔔 Ersten Alarm anlegen</button>' + '</div></div>';
       }
       active.forEach(function (a) {
         var u = map[a.ticker] || {};

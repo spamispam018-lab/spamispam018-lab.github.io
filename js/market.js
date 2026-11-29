@@ -286,7 +286,7 @@ window.App.Market = (function () {
     return 'Gemischtes Bild';
   }
 
-  function todayCardHtml(avg, breadth, p) {
+  function todayCardHtml(avg, breadth, p, scope) {
     var L = window.App.Live, running = L && L.getProgress().running;
     var recent = (window.App.UI && window.App.UI.getRecent) ? window.App.UI.getRecent().slice(0, 5) : [];
     var row = function (id, ico, txt, small, go) {
@@ -296,13 +296,13 @@ window.App.Market = (function () {
         (go ? '<span class="today-go" aria-hidden="true">›</span>' : '') + '</div>';
     };
     return '<div class="card today-card" id="mk-live-card">' +
-      '<div class="card-header-dotted"><span class="card-title">Heute</span><span class="sector-label">Das Wichtigste auf einen Blick</span></div>' +
+      '<div class="card-header-dotted"><span class="card-title">' + (scope ? 'Heute in ' + esc(scope) : 'Heute') + '</span><span class="sector-label">' + (scope ? esc(p.label) : 'Das Wichtigste auf einen Blick') + '</span></div>' +
       row('td-market', '📊', '<b>' + esc(marketSentence(avg, breadth)) + '</b>',
         'Ø gewichtet ' + fmtPct(avg, 1) + ' · ' + (breadth == null ? '–' : window.App.Format.number(breadth, 0) + ' % der Aktien im Plus') + ' · ' + esc(p.label), null) +
-      row('td-macro', '🌐', 'Makro-Lage wird geladen…', 'Zinsen, Inflation, Energie, Angst', '/macro') +
+      (scope ? '' : row('td-macro', '🌐', 'Makro-Lage wird geladen…', 'Zinsen, Inflation, Energie, Angst', '/macro') +
       row('td-watch', '⭐', 'Deine Watchlist', 'Signale und Alarme werden geprüft…', '/watchlist') +
-      row('td-dates', '📅', 'Termine', 'Quartalszahlen deiner Watchlist', '/watchlist/earnings') +
-      (recent.length ? '<div class="today-row" style="cursor:default;"><span class="today-ico" aria-hidden="true">🕘</span><span class="today-txt" style="display:flex;flex-wrap:wrap;gap:6px;">' +
+      row('td-dates', '📅', 'Termine', 'Quartalszahlen deiner Watchlist', '/watchlist/earnings')) +
+      (!scope && recent.length ? '<div class="today-row" style="cursor:default;"><span class="today-ico" aria-hidden="true">🕘</span><span class="today-txt" style="display:flex;flex-wrap:wrap;gap:6px;">' +
         recent.map(function (t) { return '<button class="dt-chip" data-today-stock="' + esc(t) + '">' + esc(t) + '</button>'; }).join('') + '</span></div>' : '') +
       '<div class="today-foot"><span id="mk-live-status">' + esc(liveStatusText()) + '</span>' +
         '<button class="chip-btn" id="mk-refresh-all" aria-label="Alle Kurse neu laden">' + (running ? '✕ Abbrechen' : '⟳ Kurse neu laden') + '</button></div>' +
@@ -313,7 +313,10 @@ window.App.Market = (function () {
 
   function fillToday(container) {
     var card = container.querySelector('.today-card');
-    if (!card) return;
+    if (!card || !card.querySelector('#td-watch')) {
+      if (card) card.querySelectorAll('[data-today-go]').forEach(function (r) { r.onclick = function () { window.App.Router.navigate(r.getAttribute('data-today-go')); }; });
+      return;
+    }
     var set = function (id, txt, small) {
       var el = card.querySelector('#' + id + ' .today-txt');
       if (el) el.innerHTML = txt + (small ? '<small>' + small + '</small>' : '');
@@ -522,7 +525,7 @@ window.App.Market = (function () {
 
     var html = '';
 
-    html += (!state.sector && !state.industry) ? todayCardHtml(avg, breadth, p) : liveCardHtml();
+    html += todayCardHtml(avg, breadth, p, (state.sector || state.industry) ? viewTitle : null);
     // Makro hat jetzt eine eigene Unterseite (Markt › Makro)
 
     // Zeitraum

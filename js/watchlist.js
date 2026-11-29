@@ -86,11 +86,12 @@ window.App.Watchlist = (function () {
       : list;
 
     var html = '<div class="view-container">';
-    html += '<div style="margin-bottom: 16px;"><h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 4px;">Meine Watchlist</h2>';
-    html += '<div style="font-size: 0.78rem; color: var(--text-dim);">' + filtered.length + ' von ' + list.length + ' Werten' +
-      (list.length > 0 ? ' <button class="chip-btn" id="watchlist-export-btn" style="padding: 3px 9px; margin-left: 10px; font-size: 0.72rem;">⬇ CSV</button>' +
-        ' <button class="chip-btn" id="watchlist-ai-btn" style="padding: 3px 9px; margin-left: 6px; font-size: 0.72rem;">✦ KI-Check</button>' : '') +
-      '</div></div>';
+    html += '<div class="page-head" data-more-host><div><h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 4px;">Meine Watchlist</h2>';
+    html += '<div style="font-size: 0.78rem; color: var(--text-dim);">' + filtered.length + ' von ' + list.length + ' Werten</div></div>' +
+      (list.length > 0 ? window.App.UI.moreButton('Watchlist-Aktionen') +
+        '<button id="watchlist-ai-btn" hidden data-more-label="✦ KI-Check der Watchlist" data-more-desc="KI bewertet alle Werte und nennt Auffälligkeiten"></button>' +
+        '<button id="watchlist-export-btn" hidden data-more-label="⬇ Als CSV exportieren" data-more-desc="Alle Werte als Tabelle herunterladen"></button>' : '') +
+      '</div>';
 
     // Gruppen-Filter
     if (groups.length || list.length) {
@@ -112,7 +113,8 @@ window.App.Watchlist = (function () {
           '<polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>' +
         '</svg>' +
         '<div style="font-weight: 600; color: var(--text-muted);">' + (currentGroupFilter ? 'Keine Werte in dieser Gruppe' : 'Keine Favoriten vorhanden') + '</div>' +
-        '<div style="font-size: 0.8rem; max-width: 240px; margin: 0 auto;">Tippe im Screener auf den Stern, um Titel zu beobachten.</div></div>';
+        '<div style="font-size: 0.8rem; max-width: 260px; margin: 0 auto;">' + (currentGroupFilter ? 'Ordne Werte über das Ordner-Symbol einer Gruppe zu.' : 'Beobachte Aktien, um Signale, Alarme und Termine auf einen Blick zu sehen.') + '</div>' +
+        (currentGroupFilter ? '' : '<div class="empty-actions">' + '<button type="button" class="chip-btn active empty-btn" data-empty-go="/screener">Aktien entdecken</button>' + '<button type="button" class="chip-btn empty-btn" data-empty-search>🔍 Aktie suchen</button>' + '</div>') + '</div>';
       html += '</div>';
       container.innerHTML = html;
       bindGroupEvents(container);
@@ -144,7 +146,7 @@ window.App.Watchlist = (function () {
         '<div style="display: flex; align-items: center; gap: 10px; flex-shrink:0;">' +
           '<div class="stock-info-right">' +
             '<div class="stock-price">' + window.App.Format.currency(stock.price, stock.currency) + '</div>' +
-            '<div class="badge-pill ' + chgCls + '">' + sign + window.App.Format.number(stock.changePercent, 2) + ' %</div>' +
+            '<div class="badge-pill ' + chgCls + '" title="Veränderung heute">' + sign + window.App.Format.number(stock.changePercent, 2) + ' % <span class="pill-ref">heute</span></div>' +
           '</div>' +
           '<button class="wl-group-assign' + (grps.length ? ' has-groups' : '') + '" data-ticker="' + escapeAttr(stock.ticker) + '" aria-label="Gruppen für ' + escapeAttr(stock.ticker) + ' wählen">' +
             '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z"/></svg>' +

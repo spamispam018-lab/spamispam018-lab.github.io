@@ -62,7 +62,8 @@ window.App.Journal = (function () {
         html += '</div></div>';
       });
     } else {
-      html += '<div class="state-box"><p>Noch keine Einträge. Beginne mit deiner ersten These.</p></div>';
+      html += '<div class="state-box"><p>Noch keine Einträge. Halte fest, warum du eine Aktie kaufst – und wann du verkaufen willst.</p>' +
+        '<div class="empty-actions">' + '<button type="button" class="chip-btn active empty-btn" data-empty-focus="jn-ticker">✎ Erste These schreiben</button>' + '</div></div>';
     }
 
     html += '</div>';

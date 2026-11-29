@@ -38,7 +38,8 @@ window.App.Earnings = (function () {
     var tickers = window.App.Data.getWatchlist();
 
     if (!tickers.length) {
-      container.innerHTML = '<div class="state-box"><div style="font-size: 0.85rem;">Watchlist ist leer – keine Termine verfügbar.</div></div>';
+      container.innerHTML = '<div class="state-box"><div style="font-size: 0.85rem;">Watchlist ist leer – keine Termine verfügbar.</div>' +
+        '<div class="empty-actions">' + '<button type="button" class="chip-btn active empty-btn" data-empty-go="/screener">Aktien entdecken</button>' + '</div></div>';
       return;
     }
 

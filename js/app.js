@@ -203,6 +203,13 @@
   }
 
   var detail = { ticker: null, stock: null, sectionId: null };
+  /** Gerade geöffnete Aktie (für Beispiele in den Begriffs-Erklärungen) */
+  App.CurrentStock = function () {
+    if ((window.location.hash || '').indexOf('#/stock/') !== 0 || !detail.stock) return null;
+    var st = detail.stock;
+    if (!st.ticker) st.ticker = detail.ticker;
+    return st;
+  };
 
   App.Router.register('/stock', function () {
     App.Router.navigate('/stock/' + App.Data.getLastTicker() + '/overview');
@@ -263,17 +270,20 @@
                 '</div>' +
                 '<div id="stock-header-price" style="font-size:1.6rem;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.2;">' + App.Format.currency(quote.price, quote.currency) + '</div>' +
               '</div>' +
-              '<div id="stock-header-change" class="badge-pill ' + chgCls + '">' + sign + App.Format.number(quote.changePercent, 2) + ' %</div>' +
+              '<div id="stock-header-change" class="badge-pill ' + chgCls + '" title="Veränderung heute">' + sign + App.Format.number(quote.changePercent, 2) + ' % <span class="pill-ref">heute</span></div>' +
             '</div>' +
+            '<div id="dt-perf-ref" class="dt-perf-ref"></div>' +
             '<div class="dt-glance" id="dt-glance" aria-label="Auf einen Blick"></div>' +
 
-            '<div class="dt-actions">' +
+            '<div class="dt-actions" data-more-host>' +
               '<button class="dt-action' + (isStarred ? ' active' : '') + '" id="dt-act-star" aria-pressed="' + isStarred + '">' + iconStar() + '<span>Watchlist</span></button>' +
               '<button class="dt-action" id="dt-act-alarm"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 8a6 6 0 1112 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10 21h4"/></svg><span>Alarm</span></button>' +
-              '<button class="dt-action" id="dt-act-compare"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M7 4v16M17 4v16M3 8h8M13 16h8"/></svg><span>Vergleich</span></button>' +
-              '<button class="dt-action" id="dt-act-note"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg><span>Notiz</span></button>' +
               '<button class="dt-action" id="dt-act-ai"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.8 4.6L18 9.5l-4.2 1.9L12 16l-1.8-4.6L6 9.5l4.2-1.9z"/><path d="M19 15l.8 2 2 .8-2 .8-.8 2-.8-2-2-.8 2-.8z"/></svg><span>KI</span></button>' +
               '<button class="dt-action" id="dt-act-depot"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg><span>Depot</span></button>' +
+              '<button class="dt-action more-menu-btn" data-more-title="Weitere Aktionen" aria-label="Weitere Aktionen"><svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg><span>Mehr</span></button>' +
+              '<button id="dt-act-compare" hidden data-more-label="Vergleichen" data-more-desc="Mit anderen Aktien Kennzahl für Kennzahl vergleichen"></button>' +
+              '<button id="dt-act-note" hidden data-more-label="Notiz / These schreiben" data-more-desc="Warum kaufen, wo ist der Stop, wo das Ziel?"></button>' +
+              '<button id="dt-act-share" hidden data-more-label="Link teilen" data-more-desc="Diese Aktie in der App als Link weitergeben"></button>' +
             '</div>' +
 
             '<div class="dt-sections" id="dt-sections"><div class="horizontal-scroll-row" role="tablist" aria-label="Bereiche der Analyse">' +
@@ -288,6 +298,7 @@
         container.innerHTML = html;
         bindActions(ticker);
         renderGlance(ticker, stock);
+        renderPerfRef(ticker);
 
         container.querySelectorAll('[data-dt-section]').forEach(function (btn) {
           btn.onclick = function () {
@@ -366,6 +377,28 @@
     paint();
   }
 
+  /** Zahlen mit Bezug: Entwicklung der Aktie über 1 Monat und 1 Jahr im Vergleich zum S&P 500. */
+  function renderPerfRef(ticker) {
+    var box = document.getElementById('dt-perf-ref');
+    if (!box || !App.Data.getUniverse) return;
+    App.Data.getUniverse().then(function (u) {
+      if (detail.ticker !== ticker || !document.body.contains(box)) return;
+      var me = null, mk = null;
+      (u || []).forEach(function (x) { if (x.ticker === ticker) me = x; if (x.ticker === 'SPY' || x.ticker === 'SXR8.DE') mk = mk && mk.ticker === 'SPY' ? mk : x; });
+      if (!me) return;
+      var pc = function (v) { return (v >= 0 ? '+' : '') + App.Format.number(v, 1) + ' %'; };
+      var col = function (v) { return v >= 0 ? 'var(--bullish)' : 'var(--bearish)'; };
+      var part = function (lbl, k) {
+        var v = Number(me[k]);
+        if (!isFinite(v) || me[k] == null) return '';
+        var m = mk && mk[k] != null && isFinite(Number(mk[k])) ? Number(mk[k]) : null;
+        return '<span><span class="perf-lbl">' + lbl + '</span> <b style="color:' + col(v) + ';">' + pc(v) + '</b>' +
+          (m != null ? ' <span class="perf-cmp">(S&amp;P 500 ' + pc(m) + ')</span>' : '') + '</span>';
+      };
+      box.innerHTML = [part('1 Monat', 'perf1m'), part('1 Jahr', 'perf52w')].filter(Boolean).join('');
+    }).catch(function () {});
+  }
+
   /** Langes Drücken auf den Kurs: Alarm bei genau diesem Kurs anlegen. */
   function bindPriceAlarm(ticker) {
     var el = document.getElementById('stock-header-price');
@@ -410,6 +443,12 @@
     if (note) note.onclick = function () {
       App.Router.navigate('/journal');
       App.UI.prefill({ 'jn-ticker': ticker }, 'jn-thesis');
+    };
+    var share = document.getElementById('dt-act-share');
+    if (share) share.onclick = function () {
+      var url = window.location.href.split('#')[0] + '#/stock/' + ticker + '/overview';
+      if (navigator.share) { navigator.share({ title: ticker, url: url }).catch(function () {}); return; }
+      try { navigator.clipboard.writeText(url); App.UI.toast('Link kopiert'); } catch (e) { App.UI.toast(url); }
     };
     var aiBtn = document.getElementById('dt-act-ai');
     if (aiBtn) aiBtn.onclick = function () { if (App.AIAsk) App.AIAsk.stock(ticker); };

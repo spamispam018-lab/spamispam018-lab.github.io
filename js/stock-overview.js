@@ -250,7 +250,7 @@ window.App.StockOverview = (function () {
               var chgCls = window.App.Format.changeClass(finalData.pct);
               var sign = finalData.pct >= 0 ? '+' : '';
               changeEl.className = 'badge-pill ' + chgCls;
-              changeEl.textContent = sign + window.App.Format.number(finalData.pct, 2) + ' %';
+              changeEl.innerHTML = sign + window.App.Format.number(finalData.pct, 2) + ' % <span class="pill-ref">heute</span>';
             }
 
             currentStock.quote.price = finalData.price;

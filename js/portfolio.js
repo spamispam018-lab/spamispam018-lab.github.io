@@ -147,11 +147,12 @@ window.App.Portfolio = (function () {
     var totalRiskPct = totalValue > 0 ? (totalRiskEur / totalValue) * 100 : 0;
 
     var html = '<div class="view-container">';
-    html += '<div style="margin-bottom: 16px;"><h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 4px;">Mein Portfolio</h2>';
-    html += '<div style="font-size: 0.78rem; color: var(--text-dim);">' + rows.length + ' Positionen' +
-      (rows.length ? ' <button class="chip-btn" id="pf-export-btn" style="padding: 3px 9px; margin-left: 10px; font-size: 0.72rem;">⬇ CSV</button>' +
-        ' <button class="chip-btn" id="pf-ai-btn" style="padding: 3px 9px; margin-left: 6px; font-size: 0.72rem;">✦ KI-Check</button>' : '') +
-      '</div></div>';
+    html += '<div class="page-head" data-more-host><div><h2 style="font-size: 1.25rem; font-weight: 700; margin-bottom: 4px;">Mein Portfolio</h2>';
+    html += '<div style="font-size: 0.78rem; color: var(--text-dim);">' + rows.length + ' Positionen</div></div>' +
+      (rows.length ? window.App.UI.moreButton('Depot-Aktionen') +
+        '<button id="pf-ai-btn" hidden data-more-label="✦ KI-Check des Depots" data-more-desc="Gewichtung, Klumpenrisiken und Auffälligkeiten"></button>' +
+        '<button id="pf-export-btn" hidden data-more-label="⬇ Als CSV exportieren" data-more-desc="Alle Positionen als Tabelle herunterladen"></button>' : '') +
+      '</div>';
 
     if (rows.length) {
       var totalPl = value - invested;
@@ -247,7 +248,8 @@ window.App.Portfolio = (function () {
 
     if (!rows.length) {
       html += '<div class="state-box"><div style="font-weight: 600; color: var(--text-muted);">Noch keine Positionen</div>' +
-        '<div style="font-size: 0.8rem;">Füge oben deine erste Transaktion hinzu.</div></div>';
+        '<div style="font-size: 0.8rem;">Trage deinen ersten Kauf ein – dann siehst du Wert, Gewinn und Dividenden.</div>' +
+        '<div class="empty-actions">' + '<button type="button" class="chip-btn active empty-btn" data-empty-focus="pf-in-ticker">＋ Erste Transaktion eintragen</button>' + '</div></div>';
     } else {
       rows.forEach(function (r) {
         var weight = (r.v !== null && value) ? (r.v / value) * 100 : null;

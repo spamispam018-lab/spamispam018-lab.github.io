@@ -33,7 +33,8 @@ window.App.Dividends = (function () {
     } catch (e) {}
 
     if (!tickers.length) {
-      container.innerHTML = '<div class="view-container"><div class="state-box"><p>Watchlist und Portfolio sind leer.</p></div></div>';
+      container.innerHTML = '<div class="view-container"><div class="state-box"><p>Watchlist und Depot sind leer. Sobald du Aktien beobachtest oder besitzt, erscheinen hier ihre Dividenden.</p>' +
+        '<div class="empty-actions">' + '<button type="button" class="chip-btn active empty-btn" data-empty-go="/screener">Aktien entdecken</button>' + '<button type="button" class="chip-btn empty-btn" data-empty-go="/portfolio">＋ Depot anlegen</button>' + '</div></div></div>';
       return;
     }
 

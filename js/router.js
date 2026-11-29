@@ -142,6 +142,7 @@ window.App.Router = (function () {
   return {
     register: register,
     navigate: navigate,
+    reload: handleRoute,
     init: init,
     parseLocation: parseLocation
   };

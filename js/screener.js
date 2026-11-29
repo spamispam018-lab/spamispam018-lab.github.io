@@ -678,7 +678,17 @@ window.App.Screener = (function () {
     if (!container) return;
 
     if (list.length === 0) {
-      container.innerHTML = '<div class="state-box"><p>Keine passenden Aktien gefunden.</p></div>';
+      container.innerHTML = '<div class="state-box"><p>Keine passenden Aktien gefunden. Die Filter sind zusammen zu streng.</p>' +
+        '<div class="empty-actions"><button type="button" class="chip-btn active empty-btn" id="scr-empty-reset">Alle Filter zurücksetzen</button>' +
+        '<button type="button" class="chip-btn empty-btn" id="scr-empty-open">Filter ändern</button></div></div>';
+      var rb = document.getElementById('scr-empty-reset');
+      if (rb) rb.onclick = function () {
+        var si = document.getElementById('screener-search-input');
+        if (si && si.value) { si.value = ''; si.dispatchEvent(new Event('input', { bubbles: true })); }
+        resetSliders(); togglePreset('all');
+      };
+      var ob = document.getElementById('scr-empty-open');
+      if (ob) ob.onclick = openSheet;
       return;
     }
 
@@ -714,7 +724,7 @@ window.App.Screener = (function () {
           '</div>' +
           '<div class="stock-info-right">' +
             '<div class="stock-price">' + esc(window.App.Format.currency(stock.price, stock.currency || 'EUR')) + '</div>' +
-            '<div class="badge-pill ' + chgCls + '">' + sign + fmtNum(stock.changePercent, 2) + ' %</div>' +
+            '<div class="badge-pill ' + chgCls + '" title="Veränderung heute">' + sign + fmtNum(stock.changePercent, 2) + ' % <span class="pill-ref">heute</span></div>' +
           '</div>' +
         '</div>';
     });
