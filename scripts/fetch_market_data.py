@@ -25,7 +25,8 @@ TICKERS_USA = [
     "PEP", "MCD", "WMT", "LIN", "PM", "CAT", "GE", "IBM", "ORCL", "ACN",
     "CSCO", "VZ", "T", "AMGN", "PFE", "LOW", "GS", "MS", "BLK", "SPGI",
     "RTX", "HON", "BA", "LMT", "DE", "UNP", "INTU", "ISRG", "BKNG", "MDLZ",
-    "ANT"  # Anthropic, Nasdaq-Börsengang am 19.11.2026
+    "ANT",  # Anthropic, Nasdaq-Börsengang am 19.11.2026
+    "NBIS", "EU"  # Nebius Group, enCore Energy (Reddit-Trends)
 ]
 
 TICKERS_EUROPE = [
@@ -43,7 +44,8 @@ TICKERS_EUROPE = [
 ]
 
 TICKERS_ETFS = [
-    "EUNL.DE", "AMEM.DE", "SPYI.DE", "SXR8.DE", "EXS1.DE", "EXV6.DE", "CSX5.DE"
+    "EUNL.DE", "AMEM.DE", "SPYI.DE", "SXR8.DE", "EXS1.DE", "EXV6.DE", "CSX5.DE",
+    "SPY", "QQQ"  # SPDR S&P 500 ETF, Invesco QQQ (Reddit-Trends)
 ]
 
 TICKERS_SECTORS = [
