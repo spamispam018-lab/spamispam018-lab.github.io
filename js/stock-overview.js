@@ -287,6 +287,7 @@ window.App.StockOverview = (function () {
         drawPriceChart();
         updatePerfGrid();
         drawFinancialsChart(financials);
+        lastFinancials = financials;
         bindPeriodPillEvents(container);
 
         var loadingTicker = stock.ticker;
@@ -297,6 +298,7 @@ window.App.StockOverview = (function () {
           if (currentPeriod === '5Y' || currentPeriod === '10Y') drawPriceChart();
         });
     }
+    foldOverview(container);
   }
 
   // =====================================================================
@@ -668,6 +670,32 @@ window.App.StockOverview = (function () {
           '<div style="height: 100%; width: ' + sellPct + '%; background: var(--bearish);"></div>' +
         '</div>' +
       '</div>';
+  }
+
+  /**
+   * Karten im Überblick einklappbar (wie im Chart-Tab). Nachrichten, Reddit und Vorbörse kommen später
+   * nach – ein Beobachter klappt sie ein, sobald sie erscheinen. Charts werden beim Aufklappen neu gezeichnet.
+   */
+  var lastFinancials = null;
+  var OV_FOLD = [
+    { title: 'Nachrichten', id: 'ov.news', desc: 'Schlagzeilen der letzten Tage mit Stimmung' },
+    { title: 'Reddit-Analyse', id: 'ov.reddit', desc: 'Erwähnungen und Stimmung bei Reddit' },
+    { title: '🇺🇸 US-Vorbörse', id: 'ov.premarket', label: 'US-Vorbörse', desc: 'Kurs vor US-Handelsbeginn im Vergleich zu Xetra' },
+    { title: 'Größte Positionen', id: 'ov.holdings', desc: 'Die größten Werte im ETF' },
+    { title: 'Bewertungs- & Marktkennzahlen', id: 'ov.metrics', desc: 'KGV, Dividende, Marktwert und mehr' },
+    { title: 'Kursverlauf', id: 'ov.price', desc: 'Chart und Wertentwicklung nach Zeitraum', onOpen: function () { drawPriceChart(); } },
+    { title: 'Insider Activity', id: 'ov.insider', label: 'Insider-Aktivität', desc: 'Käufe und Verkäufe des Managements' },
+    { title: 'Financials Trend', id: 'ov.financials', label: 'Finanzentwicklung', desc: 'Umsatz und Gewinn nach Quartalen', onOpen: function () { if (lastFinancials) drawFinancialsChart(lastFinancials); } }
+  ];
+  function foldOverview(container) {
+    var UI = window.App.UI;
+    if (!UI || !UI.foldCards || !container) return;
+    UI.foldCards(container, OV_FOLD);
+    if (container.__ovObs) container.__ovObs.disconnect();
+    if (window.MutationObserver) {
+      container.__ovObs = new MutationObserver(function () { UI.foldCards(container, OV_FOLD); });
+      container.__ovObs.observe(container, { childList: true, subtree: true });
+    }
   }
 
   function drawPriceChart() {

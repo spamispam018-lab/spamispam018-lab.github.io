@@ -523,7 +523,10 @@ window.App.UI = (function () {
         try { m = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (_) {}
         m[spec.id] = now;
         try { localStorage.setItem(FOLD_KEY, JSON.stringify(m)); } catch (_) {}
-        if (now) { try { window.dispatchEvent(new Event('resize')); } catch (_) {} }
+        if (now) {
+          if (spec.onOpen) { try { spec.onOpen(card); } catch (_) {} }
+          try { window.dispatchEvent(new Event('resize')); } catch (_) {}
+        }
       };
     });
   }
