@@ -3,6 +3,10 @@
  * Preisalarme: Zielkurs über/unter aktuellem Kurs, gespeichert in localStorage.
  * Beim App-Start (checkAndNotify) werden ausgelöste Alarme erkannt und als
  * Banner eingeblendet. Verwaltung über Watchlist-Reiter "Alarme".
+ *
+ * Solange die App offen ist, werden die Kurse aller aktiven Alarme alle 5 Minuten
+ * live über den Cloudflare-Proxy geholt (App.Live.refreshTicker) und geprüft.
+ * Ist die App im Hintergrund, wird beim Zurückkehren sofort nachgeholt.
  */
 window.App = window.App || {};
 
@@ -10,6 +14,11 @@ window.App.Alerts = (function () {
   'use strict';
 
   var STORAGE_KEY = 'app_alerts_v1';
+  var POLL_KEY = 'app_alerts_last_poll';
+  var POLL_MS = 5 * 60 * 1000;
+  var pollTimer = null;
+  var polling = false;
+  var viewHost = null;      // offene Alarm-Ansicht, wird nach jedem Abruf neu gezeichnet
 
   function getAlerts() {
     try {
@@ -34,39 +43,116 @@ window.App.Alerts = (function () {
     return alert.direction === 'above' ? price >= alert.target : price <= alert.target;
   }
 
+  function activeTickers() {
+    var seen = {};
+    return getAlerts().filter(function (a) { return !a.triggeredAt; })
+      .map(function (a) { return a.ticker; })
+      .filter(function (t) { if (seen[t]) return false; seen[t] = true; return true; });
+  }
+
+  function lastPoll() {
+    try { return parseInt(localStorage.getItem(POLL_KEY), 10) || 0; } catch (e) { return 0; }
+  }
+
+  /** Markiert ausgelöste Alarme anhand einer Kurs-Map und meldet neue. */
+  function evaluate(map) {
+    var all = getAlerts();
+    var newly = [];
+    all.forEach(function (a) {
+      if (!a.triggeredAt && isTriggered(a, map[a.ticker])) {
+        a.triggeredAt = new Date().toISOString();
+        a.triggerPrice = map[a.ticker];
+        newly.push(a);
+      }
+    });
+    if (newly.length) saveAlerts(all);
+    newly.forEach(function (a) { showBanner(a); systemNotify(a); });
+    return newly;
+  }
+
   /**
-   * Lädt Kurse für alle aktiven Alarm-Ticker (bulk via Universum) und markiert
-   * ausgelöste Alarme. Gibt die Liste der NEU ausgelösten Alarme zurück.
+   * Holt für alle aktiven Alarm-Ticker den Live-Kurs und prüft die Alarme.
+   * Fällt ein Live-Abruf aus, wird der letzte bekannte Kurs (Universum/Datei) genommen.
+   * Gibt die Liste der NEU ausgelösten Alarme zurück.
    */
   function checkAndNotify() {
-    var alerts = getAlerts().filter(function (a) { return !a.triggeredAt; });
-    if (!alerts.length) return Promise.resolve([]);
+    var tickers = activeTickers();
+    if (!tickers.length || polling) { schedule(); return Promise.resolve([]); }
+    polling = true;
+    var Live = window.App.Live;
+    var map = {};
 
-    var tickers = alerts.map(function (a) { return a.ticker; });
-    return window.App.Data.getUniverse().then(function (universe) {
-      var map = {};
-      universe.forEach(function (u) { map[u.ticker] = u.price; });
+    return Promise.all(tickers.map(function (t) {
+      if (!Live || !Live.refreshTicker) return Promise.resolve();
+      return Live.refreshTicker(t)
+        .then(function (e) { if (e && e.price > 0) map[t] = e.price; })
+        .catch(function () {});
+    })).then(function () {
+      var missing = tickers.filter(function (t) { return !(map[t] > 0); });
+      if (!missing.length) return;
+      return window.App.Data.getUniverse().then(function (universe) {
+        var u = {};
+        universe.forEach(function (x) { u[x.ticker] = x.price; });
+        return Promise.all(missing.map(function (t) {
+          if (u[t] > 0) { map[t] = u[t]; return; }
+          return window.App.Data.getStock(t)
+            .then(function (st) { map[t] = st.quote && st.quote.price; })
+            .catch(function () {});
+        }));
+      }).catch(function () {});
+    }).then(function () {
+      try { localStorage.setItem(POLL_KEY, String(Date.now())); } catch (e) {}
+      var newly = evaluate(map);
+      if (viewHost && document.body.contains(viewHost)) initView(viewHost, true);
+      return newly;
+    }).catch(function () { return []; }).then(function (res) {
+      polling = false;
+      schedule();
+      return res;
+    });
+  }
 
-      return Promise.all(tickers.map(function (t) {
-        if (map[t] !== undefined && map[t] !== null) return Promise.resolve();
-        return window.App.Data.getStock(t)
-          .then(function (st) { map[t] = st.quote && st.quote.price; })
-          .catch(function () { map[t] = undefined; });
-      })).then(function () {
-        var all = getAlerts();
-        var newly = [];
-        all.forEach(function (a) {
-          if (!a.triggeredAt && isTriggered(a, map[a.ticker])) {
-            a.triggeredAt = new Date().toISOString();
-            a.triggerPrice = map[a.ticker];
-            newly.push(a);
-          }
-        });
-        if (newly.length) saveAlerts(all);
-        newly.forEach(showBanner);
-        return newly;
-      });
-    }).catch(function () { return []; });
+  /** Nächsten Abruf planen (nur solange aktive Alarme existieren). */
+  function schedule() {
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+    if (!activeTickers().length) return;
+    var wait = Math.max(5000, POLL_MS - (Date.now() - lastPoll()));
+    pollTimer = setTimeout(function () {
+      pollTimer = null;
+      if (document.visibilityState === 'hidden') return;   // beim Zurückkehren nachholen
+      checkAndNotify();
+    }, wait);
+  }
+
+  function startPolling() {
+    if (startPolling.done) return;
+    startPolling.done = true;
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState !== 'visible') return;
+      if (Date.now() - lastPoll() >= POLL_MS) checkAndNotify();
+      else schedule();
+    });
+    if (Date.now() - lastPoll() >= POLL_MS) checkAndNotify();
+    else schedule();
+  }
+
+  /** Systembenachrichtigung (wenn erlaubt) – erscheint auch, wenn die App gerade nicht im Vordergrund ist. */
+  function systemNotify(alert) {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    var F = window.App.Format;
+    var title = '🔔 ' + alert.ticker + ' ' + (alert.direction === 'above' ? 'über ' : 'unter ') + F.currency(alert.target);
+    var opts = {
+      body: 'Aktueller Kurs: ' + F.currency(alert.triggerPrice),
+      tag: 'alert-' + alert.id,
+      data: { url: './#/stock/' + alert.ticker + '/overview' }
+    };
+    try {
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then(function (reg) { reg.showNotification(title, opts); });
+      } else {
+        new Notification(title, opts);
+      }
+    } catch (e) {}
   }
 
   /** Zeigt ein festes Banner oben für einen ausgelösten Alarm. */
@@ -90,16 +176,19 @@ window.App.Alerts = (function () {
     setTimeout(function () { if (div.parentNode) div.remove(); }, 15000);
   }
 
-  function initView(host) {
+  function initView(host, silent) {
     var container = host || document.getElementById('app-view-content');
     if (!container) return;
+    viewHost = container;
     var F = window.App.Format;
 
-    container.innerHTML = '<div class="state-box"><div style="font-size: 0.85rem;">Alarme werden geladen…</div></div>';
+    if (!silent) container.innerHTML = '<div class="state-box"><div style="font-size: 0.85rem;">Alarme werden geladen…</div></div>';
 
     window.App.Data.getUniverse().then(function (universe) {
+      if (viewHost !== container || !document.body.contains(container)) return;
       var map = {};
       universe.forEach(function (u) { map[u.ticker] = u; });
+      var Live = window.App.Live;
 
       var alerts = getAlerts().slice().sort(function (a, b) {
         return (a.triggeredAt ? 1 : 0) - (b.triggeredAt ? 1 : 0);
@@ -114,7 +203,7 @@ window.App.Alerts = (function () {
           '<div style="display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px;">' +
             '<div style="min-width: 0; position: relative;"><label style="display: block; font-size: 0.7rem; color: var(--text-dim); margin-bottom: 4px;">Ticker</label>' +
               '<input id="al-in-ticker" class="search-input" style="width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; background-image: none; text-align: left; text-transform: uppercase;" placeholder="TSLA" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false">' +
-              '<div id="al-suggest" style="display: none; position: absolute; top: 100%; left: 0; width: calc(200% + 10px); margin-top: 4px; z-index: 30; max-height: 252px; overflow-y: auto; background: #1e293b; border: 1px solid rgba(255,255,255,0.12); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.5);"></div></div>' +
+              '<div id="al-suggest" style="display: none; position: absolute; top: 100%; left: 0; width: calc(200% + 10px); margin-top: 4px; z-index: 30; max-height: 252px; overflow-y: auto; background: var(--bg-card); color: var(--text-main); border: 1px solid var(--border); border-radius: 10px; box-shadow: 0 8px 24px rgba(0,0,0,0.25);"></div></div>' +
             '<div style="min-width: 0;"><label style="display: block; font-size: 0.7rem; color: var(--text-dim); margin-bottom: 4px;">Zielkurs (€)</label>' +
               '<input id="al-in-target" class="search-input" style="width: 100%; box-sizing: border-box; height: 40px; padding: 0 12px; background-image: none; text-align: left;" type="number" inputmode="decimal" min="0" step="any" placeholder="200"></div>' +
             '<div style="min-width: 0;"><label style="display: block; font-size: 0.7rem; color: var(--text-dim); margin-bottom: 4px;">Richtung</label>' +
@@ -126,8 +215,26 @@ window.App.Alerts = (function () {
               '<button class="chip-btn active" id="al-add-btn" style="width: 100%; height: 40px; justify-content: center; white-space: nowrap;">+ Alarm</button></div>' +
           '</div>' +
           '<div style="font-size: 0.68rem; color: var(--text-dim); margin-top: 8px;">' +
-            'Alarme werden beim Öffnen der App gegen die neuesten Kursdaten geprüft (Datenstand der Pipeline).</div>' +
+            'Solange die App offen ist, werden die Kurse alle 5 Minuten live geprüft.</div>' +
         '</div>';
+
+      var lp = lastPoll();
+      var nextIn = lp ? Math.max(0, Math.ceil((POLL_MS - (Date.now() - lp)) / 60000)) : 0;
+      var canAsk = ('Notification' in window) && Notification.permission === 'default';
+      var denied = ('Notification' in window) && Notification.permission === 'denied';
+      if (active.length) {
+        html += '<div class="card" style="padding: 10px 14px; margin-bottom: 14px; display: flex; align-items: center; justify-content: space-between; gap: 10px;">' +
+          '<div style="font-size: 0.74rem; color: var(--text-muted); line-height: 1.4; min-width: 0;">' +
+            (polling ? 'Kurse werden abgerufen…' :
+              (lp ? 'Geprüft um ' + new Date(lp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) +
+                ' · nächste Prüfung in ' + (nextIn <= 1 ? '≈1 Min.' : nextIn + ' Min.') : 'Noch nicht live geprüft')) +
+            (denied ? '<br>Benachrichtigungen sind im Browser blockiert.' : '') +
+          '</div>' +
+          '<div style="display: flex; gap: 6px; flex-shrink: 0;">' +
+            (canAsk ? '<button class="chip-btn" id="al-notify-btn" style="height: 34px; white-space: nowrap;">🔔 Erlauben</button>' : '') +
+            '<button class="chip-btn" id="al-poll-btn" aria-label="Jetzt prüfen" style="height: 34px; white-space: nowrap;"' + (polling ? ' disabled' : '') + '>↻ Jetzt</button>' +
+          '</div></div>';
+      }
 
       html += '<div style="font-size: 0.78rem; color: var(--text-dim); margin-bottom: 8px;">Aktive Alarme (' + active.length + ')</div>';
       if (!active.length) {
@@ -135,7 +242,8 @@ window.App.Alerts = (function () {
       }
       active.forEach(function (a) {
         var u = map[a.ticker] || {};
-        var px = u.price;
+        var le = Live && Live.getEntry ? Live.getEntry(a.ticker) : null;
+        var px = (le && le.price > 0) ? le.price : u.price;
         var dist = (px !== undefined && px !== null) ? ((a.target / px) - 1) * 100 : null;
         html += '' +
           '<div class="card" style="padding: 10px 14px; margin-bottom: 8px;">' +
@@ -174,7 +282,8 @@ window.App.Alerts = (function () {
       function hideSug() { sug.style.display = 'none'; sug.innerHTML = ''; }
       function renderSug() {
         var q = (tIn.value || '').trim().toUpperCase();
-        if (!q) { hideSug(); return; }
+        // Nur zeigen, solange das Ticker-Feld den Fokus hat (Android-Tastaturen melden "input" teils erst nach dem Verlassen)
+        if (!q || document.activeElement !== tIn) { hideSug(); return; }
         var hits = universe.filter(function (u) {
           return u.ticker.toUpperCase().indexOf(q) === 0 || String(u.name || '').toUpperCase().indexOf(q) !== -1;
         }).sort(function (x, y) {
@@ -182,15 +291,17 @@ window.App.Alerts = (function () {
           var ys = y.ticker.toUpperCase().indexOf(q) === 0 ? 0 : 1;
           return xs - ys || x.ticker.localeCompare(y.ticker);
         }).slice(0, 6);
-        if (!hits.length) { hideSug(); return; }
+        if (!hits.length || (hits.length === 1 && hits[0].ticker.toUpperCase() === q)) { hideSug(); return; }
         sug.innerHTML = hits.map(function (u) {
-          return '<div class="al-sug" data-t="' + esc(u.ticker) + '" style="padding: 10px 12px; border-bottom: 1px solid rgba(255,255,255,0.06); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: baseline;">' +
-            '<strong style="flex-shrink: 0;">' + esc(u.ticker) + '</strong>' +
+          return '<div class="al-sug" data-t="' + esc(u.ticker) + '" style="padding: 10px 12px; border-bottom: 1px solid var(--border); cursor: pointer; display: flex; justify-content: space-between; gap: 10px; align-items: baseline;">' +
+            '<strong style="flex-shrink: 0; color: var(--text-main);">' + esc(u.ticker) + '</strong>' +
             '<span style="font-size: 0.72rem; color: var(--text-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">' + esc(u.name || '') + '</span></div>';
         }).join('');
         sug.style.display = 'block';
         sug.querySelectorAll('.al-sug').forEach(function (el) {
-          el.onclick = function () {
+          // pointerdown statt click: kommt vor dem "blur" des Eingabefelds, Auswahl geht so nicht verloren
+          el.onpointerdown = function (e) {
+            e.preventDefault();
             tIn.value = el.getAttribute('data-t');
             hideSug();
             var tg = document.getElementById('al-in-target');
@@ -200,7 +311,10 @@ window.App.Alerts = (function () {
       }
       tIn.addEventListener('input', renderSug);
       tIn.addEventListener('focus', renderSug);
-      tIn.addEventListener('blur', function () { setTimeout(hideSug, 200); });
+      tIn.addEventListener('blur', function () { setTimeout(hideSug, 150); });
+      tIn.addEventListener('keydown', function (e) { if (e.key === 'Enter') { hideSug(); var tg = document.getElementById('al-in-target'); if (tg) tg.focus(); } });
+      // Tipp irgendwo anders hin schließt die Liste
+      container.addEventListener('pointerdown', function (e) { if (!e.target.closest('#al-suggest') && e.target !== tIn) hideSug(); });
 
       document.getElementById('al-add-btn').onclick = function () {
         var t = (document.getElementById('al-in-ticker').value || '').trim().toUpperCase();
@@ -215,6 +329,18 @@ window.App.Alerts = (function () {
         });
         saveAlerts(list);
         initView(host);
+        checkAndNotify();   // neuen Alarm sofort live prüfen
+      };
+
+      var pollBtn = document.getElementById('al-poll-btn');
+      if (pollBtn) pollBtn.onclick = function () {
+        pollBtn.disabled = true; pollBtn.textContent = '…';
+        try { localStorage.removeItem(POLL_KEY); } catch (e) {}
+        checkAndNotify();
+      };
+      var notBtn = document.getElementById('al-notify-btn');
+      if (notBtn) notBtn.onclick = function () {
+        Notification.requestPermission().then(function () { initView(host, true); });
       };
 
       container.querySelectorAll('.al-del-btn').forEach(function (btn) {
@@ -232,5 +358,5 @@ window.App.Alerts = (function () {
     });
   }
 
-  return { initView: initView, checkAndNotify: checkAndNotify };
+  return { initView: initView, checkAndNotify: checkAndNotify, startPolling: startPolling };
 })();
