@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'aktien-app-v2';
+var CACHE_NAME = 'aktien-app-v3';
 var NETWORK_TIMEOUT_MS = 4000;   // danach Cache verwenden (schwaches Netz)
 
 var APP_SHELL = [
@@ -23,7 +23,7 @@ var APP_SHELL = [
   './css/styles.css',
   './data/fallback.js',
   './js/format.js', './js/theme.js', './js/live-prices.js', './js/data.js', './js/transactions.js',
-  './js/charts.js', './js/stock-score.js', './js/ui.js', './js/router.js', './js/export.js',
+  './js/charts.js', './js/stock-score.js', './js/glossary.js', './js/ui.js', './js/router.js', './js/export.js',
   './js/command-palette.js', './js/pwa.js', './js/screener.js', './js/market.js', './js/watchlist.js',
   './js/news.js', './js/stock-overview.js', './js/chart-analyse.js', './js/stock-chart.js',
   './js/stock-forecast.js', './js/stock-peers.js', './js/stock-fairvalue.js', './js/stock-insider.js',
