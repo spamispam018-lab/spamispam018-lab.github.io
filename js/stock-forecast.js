@@ -124,6 +124,7 @@ window.App.Forecast = (function () {
     [].forEach.call(slot.querySelectorAll('.fc-toggle'), function (btn) {
       btn.onclick = function () { var k = btn.getAttribute('data-k'); state[k] = !state[k]; mount(slot, stock, closes, period); };
     });
+    if (window.App.StockChart && window.App.StockChart.fold) window.App.StockChart.fold(slot);
   }
 
   function draw(cv, m) {

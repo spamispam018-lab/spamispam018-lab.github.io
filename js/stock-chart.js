@@ -598,6 +598,7 @@ window.App.StockChart = (function () {
     });
 
     drawPEBand(container, stock, cur);
+    fold(container);
   }
 
   // NEU: Intelligenter Wechsel zwischen KGV und KUV (bei Verlusten)
@@ -922,7 +923,20 @@ window.App.StockChart = (function () {
     '</div>';
   }
 
+  /** Diese Karten im Chart-Tab einklappbar machen (wie "Optionen"). */
+  var FOLD_SPECS = [
+      { title: 'Technisches Bild', id: 'chart.tech', desc: 'Kurs gegenüber Linien, RSI, MACD, Momentum' },
+      { title: 'Auffälligkeiten', id: 'chart.auff', desc: 'Was günstig/stark und was teuer/schwach wirkt' },
+      { title: 'Boden-Check', id: 'chart.bottom', desc: 'Stabilisiert sich der Kurs – oder fällt er weiter?' },
+      { title: 'Szenario-Chart', id: 'chart.scenario', desc: 'Mögliche Kurswege bis zu den Analystenzielen' },
+      { title: 'Trend, Volumen & Signale', id: 'chart.signals', desc: 'ADX, ATR, OBV, Bollinger, Divergenzen, Unterstützungen' },
+      { title: 'RSI (14)', id: 'chart.rsi', desc: 'Überkauft oder überverkauft?' },
+      { title: 'MACD (12/26/9)', id: 'chart.macd', desc: 'Trendwechsel-Signal mit Histogramm' }
+    ];
+  function fold(root) { if (window.App.UI && window.App.UI.foldCards) window.App.UI.foldCards(root, FOLD_SPECS); }
+
   return {
+    fold: fold,
     render: render, riskVolumeCard: riskVolumeCard, bindTerms: bindTerms,
     _sma: sma, _ema: ema, _rsi: rsi, _macd: macd, _bottom: bottomCheck, _vwap: rollingVwap
   };

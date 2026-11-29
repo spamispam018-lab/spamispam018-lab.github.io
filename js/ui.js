@@ -486,7 +486,50 @@ window.App.UI = (function () {
     setTimeout(attempt, 50);
   }
 
+  /**
+   * Macht vorhandene Karten (.card mit .card-title) einklappbar – gleiche Optik wie die Klapp-Karten der
+   * Detailansicht (z. B. "Optionen"). specs: [{ title, id, desc }]. Standard: eingeklappt; Zustand je id gemerkt.
+   * Aufrufen, nachdem Charts gezeichnet sind: ein eingeklapptes Canvas behält sein Bild.
+   */
+  var FOLD_KEY = 'fold_cards_open_v1';
+  function foldCards(root, specs) {
+    if (!root) return;
+    var open = {};
+    try { open = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (_) {}
+    var escH = function (t) { return String(t || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+    root.querySelectorAll('.card').forEach(function (card) {
+      if (card.getAttribute('data-folded') || card.closest('.dt-card')) return;
+      var t = card.querySelector('.card-title');
+      if (!t) return;
+      var txt = t.textContent.replace(/ⓘ/g, '').replace(/\s+/g, ' ').trim();
+      var spec = specs.filter(function (s) { return txt.indexOf(s.title) === 0; })[0];
+      if (!spec) return;
+      card.setAttribute('data-folded', '1');
+      var isOpen = !!open[spec.id];
+      var wrap = document.createElement('div');
+      wrap.className = 'dt-card' + (isOpen ? ' open' : '');
+      wrap.innerHTML = '<button class="dt-card-head" aria-expanded="' + isOpen + '">' +
+          '<span><span class="dt-card-title">' + escH(spec.label || spec.title) + '</span><span class="dt-card-desc">' + escH(spec.desc || '') + '</span></span>' +
+          '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>' +
+        '</button><div class="dt-card-body"></div>';
+      card.parentNode.insertBefore(wrap, card);
+      wrap.querySelector('.dt-card-body').appendChild(card);
+      var head = wrap.querySelector('.dt-card-head');
+      head.onclick = function () {
+        var now = !wrap.classList.contains('open');
+        wrap.classList.toggle('open', now);
+        head.setAttribute('aria-expanded', now);
+        var m = {};
+        try { m = JSON.parse(localStorage.getItem(FOLD_KEY) || '{}') || {}; } catch (_) {}
+        m[spec.id] = now;
+        try { localStorage.setItem(FOLD_KEY, JSON.stringify(m)); } catch (_) {}
+        if (now) { try { window.dispatchEvent(new Event('resize')); } catch (_) {} }
+      };
+    });
+  }
+
   return {
+    foldCards: foldCards,
     GROUPS: GROUPS,
     groupFor: groupFor,
     onRoute: onRoute,
