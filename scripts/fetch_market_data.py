@@ -122,6 +122,16 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from index_lists import SP500, DAX, MDAX, dedupe  # noqa: E402
 
 ALL_TICKERS = dedupe(TICKERS_USA, TICKERS_EUROPE, TICKERS_ETFS, TICKERS_SECTORS, DAX, MDAX, SP500)
+# Index-Zugehörigkeit für die Segment-Auswahl der App (Top-Treffer, Filter)
+INDEX_SETS = {"DAX": set(DAX), "MDAX": set(MDAX), "S&P 500": set(SP500)}
+ETF_SET = set(TICKERS_ETFS) | set(TICKERS_SECTORS)
+
+
+def indices_for(ticker):
+    out = [name for name, members in INDEX_SETS.items() if ticker in members]
+    if ticker in ETF_SET:
+        out.append("ETF")
+    return out
 DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data")
 
 MAX_FIN_BACKFILL_PER_RUN = 50
@@ -1208,6 +1218,7 @@ def build_universe_item(stock_data, existing_item=None):
     tk = stock_data.get("ticker") or (stock_data.get("profile") or {}).get("ticker")
     if tk:
         u_item["ticker"] = tk
+        u_item["indices"] = indices_for(tk)
     
     # Basis
     prof = stock_data.get("profile", {})
