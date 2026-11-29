@@ -295,7 +295,12 @@ window.App.News = (function () {
   function sectorCardHtml(sector) {
     loadSectors().then(function (all) {
       var el = document.getElementById('news-sector-slot');
-      if (el) el.innerHTML = card('Nachrichten · ' + sector, all && all[sector], true);
+      if (!el) return;
+      el.innerHTML = card('Nachrichten · ' + sector, all && all[sector], true);
+      // einklappbar wie die übrigen Markt-Karten
+      if (window.App.UI && window.App.UI.foldCards) {
+        window.App.UI.foldCards(el, [{ id: 'mk-sector-news', title: 'Nachrichten', desc: sector }]);
+      }
     });
     return '<div id="news-sector-slot"></div>';
   }
