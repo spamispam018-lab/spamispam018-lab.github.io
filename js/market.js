@@ -329,7 +329,7 @@ window.App.Market = (function () {
     if (window.App.Macro && window.App.Macro.tone) {
       window.App.Macro.tone().then(function (t) {
         if (!t) { set('td-macro', 'Makro-Lage', 'Noch keine Daten'); return; }
-        set('td-macro', (window.App.UI.ampel ? window.App.UI.ampel(t.tone) + ' ' : '') + '<b>' + esc(t.text) + '</b>',
+        set('td-macro', '<span class="ampel-dot" style="display:inline-block;margin-right:6px;background:' + ({ ok: 'var(--bullish)', warn: 'var(--tag-yellow)', bad: 'var(--bearish)' })[t.tone] + ';"></span><b>' + esc(t.text) + '</b>',
           (t.bad ? t.bad + ' kritisch' : '') + (t.bad && t.warn ? ', ' : '') + (t.warn ? t.warn + ' erhöht' : '') + (t.bad || t.warn ? ' · ' : '') + 'Zinsen, Inflation, Energie, Angst');
       }).catch(function () { set('td-macro', 'Makro-Lage', 'Gerade nicht erreichbar'); });
     }
@@ -341,7 +341,7 @@ window.App.Market = (function () {
     var active = al.filter(function (a) { return !a.triggeredAt; }).length;
     var S = window.App.SavedStrategy;
     var withStrat = S ? wl.filter(function (t) { return S.get(t); }) : [];
-    var alarmTxt = (fired ? fired + (fired === 1 ? ' Alarm ausgelöst' : ' Alarme ausgelöst') : (active ? active + ' Alarme aktiv' : 'keine Alarme'));
+    var alarmTxt = (fired ? fired + (fired === 1 ? ' Alarm ausgelöst' : ' Alarme ausgelöst') : (active ? active + (active === 1 ? ' Alarm aktiv' : ' Alarme aktiv') : 'keine Alarme'));
     if (!withStrat.length) {
       set('td-watch', '<b>' + wl.length + (wl.length === 1 ? ' Wert' : ' Werte') + ' in deiner Watchlist</b>', alarmTxt + ' · Tipp: In einer Aktie unter „Strategie“ ein Signal speichern');
     } else {
