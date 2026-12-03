@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'aktien-app-v6';
+var CACHE_NAME = 'aktien-app-v8';
 var NETWORK_TIMEOUT_MS = 4000;   // danach Cache verwenden (schwaches Netz)
 
 var APP_SHELL = [
@@ -28,7 +28,7 @@ var APP_SHELL = [
   './js/news.js', './js/stock-overview.js', './js/chart-analyse.js', './js/stock-chart.js',
   './js/stock-forecast.js', './js/stock-peers.js', './js/stock-fairvalue.js', './js/stock-insider.js',
   './js/stock-analyst.js', './js/stock-financials.js', './js/stock-institutional.js', './js/stock-options.js',
-  './js/quant.js', './js/stock-risk.js', './js/strategy-saved.js', './js/stock-strategy.js', './js/strategy-scanner.js', './js/autopick.js',
+  './js/quant.js', './js/stock-risk.js', './js/strategy-saved.js', './js/stock-strategy.js', './js/strategy-scanner.js', './js/autopick.js', './js/momentum.js',
   './js/stock-live.js', './js/compare.js', './js/backtest.js', './js/portfolio.js', './js/dividends.js',
   './js/journal.js', './js/alerts.js', './js/earnings.js', './js/strategies.js', './js/macro.js',
   './js/premarket.js', './js/ai-insights.js', './js/sync.js', './js/app.js'
@@ -42,6 +42,41 @@ self.addEventListener('install', function (event) {
         return cache.add(new Request(u, { cache: 'reload' })).catch(function () {});
       }));
     }).then(function () { return self.skipWaiting(); })
+  );
+});
+
+// ---------- Aufwärts-Alarme (Web-Push vom Cloudflare-Worker) ----------
+// Die Nachricht kommt ohne Inhalt; der Text wird beim Worker abgeholt.
+var MOM_WORKER = 'https://yahoo-proxy.spamispam018.workers.dev';
+self.addEventListener('push', function (event) {
+  event.waitUntil(
+    fetch(MOM_WORKER + '/mom/push', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { title: '📈 Aufwärts-Alarm', body: 'Eine Aktie steigt gerade – öffne die App.', url: './#/momentum' }; })
+      .then(function (m) {
+        return self.registration.showNotification(m.title || '📈 Aufwärts-Alarm', {
+          body: m.body || '',
+          tag: m.tag || 'mom',
+          renotify: true,
+          icon: './icons/icon-192.png',
+          badge: './icons/icon-192.png',
+          data: { url: m.url || './#/momentum' }
+        });
+      })
+  );
+});
+self.addEventListener('notificationclick', function (event) {
+  event.notification.close();
+  var target = new URL((event.notification.data && event.notification.data.url) || './#/momentum', self.registration.scope).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
+      for (var i = 0; i < list.length; i++) {
+        if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) {
+          return list[i].focus().then(function (c) { return c && c.navigate ? c.navigate(target) : c; });
+        }
+      }
+      return self.clients.openWindow(target);
+    })
   );
 });
 
