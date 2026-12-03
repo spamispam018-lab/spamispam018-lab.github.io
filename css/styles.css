@@ -1685,3 +1685,4 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .mom-r15 small { display: block; font-size: .62rem; font-weight: 600; color: var(--text-dim); }
 .mom-day { font-size: .7rem; color: var(--text-muted); margin-top: 2px; }
 .dt-card-body #rising-card > .card-header-dotted { display: none; }
+.dt-card-body #rising-set > .card-header-dotted, .dt-card-body #rising-today > .card-header-dotted { display: none; }
