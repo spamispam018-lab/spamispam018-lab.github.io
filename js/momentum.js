@@ -74,7 +74,9 @@ window.App.Momentum = (function () {
   // US-Vor-/Nachbörse), nur zusätzlich mit 5-Minuten-Kursen von heute. Läuft, solange die App offen ist.
   var AUTO_KEY = 'mom_auto_v1', LDAY_KEY = 'mom_local_day_v1', CFG_KEY = 'mom_cfg_cache_v1';
   var INTERVAL = 5 * 60 * 1000;
+  var SCAN_KEY = 'mom_last_scan_v1';
   var auto = { lastRun: 0, running: false, lastScan: null, tick: null };
+  try { auto.lastScan = JSON.parse(localStorage.getItem(SCAN_KEY) || 'null'); } catch (e) {}
 
   function autoOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } }
   function setAuto(on) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) {} }
@@ -165,8 +167,9 @@ window.App.Momentum = (function () {
         });
         day.log = fresh.concat(day.log).slice(0, 150);
         try { localStorage.setItem(LDAY_KEY, JSON.stringify(day)); } catch (e) {}
-        auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok, signals: found.slice(0, 20),
+        auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok, signals: found.slice(0, 40),
           closed: !mk.eu && !mk.us };
+        try { localStorage.setItem(SCAN_KEY, JSON.stringify(auto.lastScan)); } catch (e) {}
         if (fresh.length) notifyLocal(fresh);
         refreshPage();
         return auto.lastScan;
@@ -201,7 +204,77 @@ window.App.Momentum = (function () {
   }
 
   var pageEl = null;
-  function refreshPage() { if (pageEl && document.body.contains(pageEl) && location.hash.indexOf('#/momentum') === 0) load(pageEl, true); }
+  function refreshPage() {
+    if (pageEl && document.body.contains(pageEl) && location.hash.indexOf('#/momentum') === 0) load(pageEl, true);
+    if (risingEl && document.body.contains(risingEl) && location.hash.indexOf('#/rising') === 0) loadRising(risingEl);
+  }
+
+  /* ---------- Seite „Letzte 5 Min.“: genau die Aktien der jüngsten 5-Minuten-Prüfung ---------- */
+  var risingEl = null, risingTimer = null;
+  function initRising() {
+    var c = document.getElementById('app-view-content');
+    if (!c) return;
+    risingEl = c;
+    clearInterval(risingTimer);
+    c.innerHTML = '<div class="view-container"><div class="state-box"><div class="spinner"></div><p>Lade die letzte Prüfung…</p></div></div>';
+    loadRising(c);
+    risingTimer = setInterval(function () {
+      if (!document.body.contains(c) || location.hash.indexOf('#/rising') !== 0) { clearInterval(risingTimer); return; }
+      if (!document.hidden) loadRising(c);
+    }, 60000);
+  }
+
+  function loadRising(c) {
+    api('/mom/latest').catch(function () { return null; }).then(function (w) {
+      var wl = w && w.latest, ls = auto.lastScan;
+      // Jüngste Prüfung nehmen: App (wie „Kurse neu laden“) oder Worker (Zeitplan)
+      var src = null;
+      if (ls && (!wl || !wl.at || ls.at >= wl.at)) src = { at: ls.at, signals: ls.signals || [], n: ls.ok, from: 'App', closed: ls.closed };
+      else if (wl && wl.at) src = { at: wl.at, signals: wl.signals || [], n: wl.scanned, from: 'Worker', closed: !!wl.note };
+      renderRising(c, src);
+    });
+  }
+
+  function renderRising(c, src) {
+    var age = src ? Math.round((Date.now() - new Date(src.at).getTime()) / 60000) : null;
+    var stale = age == null || age > 10;
+    var mk = marketsOpen();
+    var list = src ? src.signals : [];
+    var sub = src ? 'Stand ' + time(src.at) + ' Uhr' + (age != null ? ' (vor ' + (age < 1 ? 'unter 1' : age) + ' Min.)' : '') + ' · ' + (src.n || 0) + ' Aktien geprüft' : 'Noch keine Prüfung';
+    var html = '<div class="view-container">' +
+      '<div class="page-head"><div><h2 style="font-size:1.25rem;font-weight:700;margin-bottom:4px;">Letzte 5 Minuten</h2>' +
+      '<div style="font-size:.78rem;color:var(--text-dim);line-height:1.45;">Genau die Aktien, die bei der jüngsten 5-Minuten-Prüfung nach unseren Regeln gestiegen sind: schneller Anstieg (Mindestanstieg ' + String(localCfg().minRise).replace('.', ',') + ' % in 15 Min.) und steigender Tageskanal.</div></div></div>' +
+      '<div class="card" id="rising-card"><div class="card-header-dotted"><span class="card-title">Gestiegen in den letzten 5 Minuten</span><span class="sector-label">' + list.length + '</span></div>' +
+        '<div style="font-size:.72rem;color:var(--text-dim);margin-bottom:6px;">' + esc(sub) + '</div>' +
+        (list.length ? list.map(function (s) { return sigRow(s, false); }).join('') :
+          '<div class="state-box" style="padding:14px 6px;"><p style="font-size:.8rem;">' + (src ? 'Bei der letzten Prüfung ist keine Aktie nach unseren Regeln gestiegen.' : 'Es gab noch keine Prüfung.') + '</p></div>') +
+        (src && src.closed ? '<div style="font-size:.7rem;color:var(--text-dim);margin-top:6px;">Börsen geschlossen – Werte vom letzten Handelstag.</div>' : '') +
+        (stale ? '<div style="font-size:.72rem;color:var(--tag-yellow);margin-top:8px;">' + (src ? 'Die letzte Prüfung ist älter als 10 Minuten. ' : '') +
+          (autoOn() ? (mk.eu || mk.us ? 'Die nächste läuft gleich automatisch.' : 'Außerhalb der Handelszeit wird nicht automatisch geprüft.') : 'Schalte unter „Steigt jetzt“ das automatische Laden alle 5 Min. ein – oder prüfe jetzt.') + '</div>' : '') +
+        '<div class="mom-actions"><button type="button" class="chip-btn" id="rising-run">' + (auto.running ? 'Lädt…' : 'Jetzt alle Kurse laden und prüfen') + '</button>' +
+        '<button type="button" class="chip-btn" id="rising-settings">Einstellungen</button></div>' +
+      '</div></div>';
+    c.innerHTML = html;
+    var UI = window.App.UI;
+    if (UI.foldCards) UI.foldCards(c, [{ id: 'mk-rising', title: 'Gestiegen in den letzten 5 Minuten', defaultOpen: true,
+      desc: 'Aktien der jüngsten 5-Minuten-Prüfung',
+      summary: function () { return list.length ? list.length + (list.length === 1 ? ' Aktie' : ' Aktien') + ': ' + list.slice(0, 5).map(function (s) { return s.t; }).join(', ') + ' · ' + (src ? time(src.at) + ' Uhr' : '') : (src ? 'Keine Aktie gestiegen · ' + time(src.at) + ' Uhr' : 'Noch keine Prüfung'); } }]);
+    c.querySelectorAll('[data-mom-t]').forEach(function (el) {
+      el.onclick = function () { UI.openStock(el.getAttribute('data-mom-t'), 'chart'); };
+    });
+    var st = c.querySelector('#rising-settings');
+    if (st) st.onclick = function () { window.App.Router.navigate('/momentum'); };
+    var r = c.querySelector('#rising-run');
+    if (r) r.onclick = function () {
+      if (auto.running) return;
+      var poll = setInterval(function () {
+        var pr = window.App.Live.getProgress();
+        if (pr.running && document.body.contains(r)) r.textContent = 'Lädt… ' + pr.done + ' / ' + pr.total;
+      }, 500);
+      r.textContent = 'Lädt alle Kurse…';
+      runLocal(true).then(function () { clearInterval(poll); loadRising(c); });
+    };
+  }
 
   /* ---------- Ansicht ---------- */
   function initView() {
@@ -392,5 +465,5 @@ window.App.Momentum = (function () {
     };
   }
 
-  return { initView: initView, enablePush: enablePush, startAuto: startAuto, runLocal: runLocal, _signalOf: signalOf };
+  return { initView: initView, initRising: initRising, enablePush: enablePush, startAuto: startAuto, runLocal: runLocal, _signalOf: signalOf };
 })();

@@ -59,6 +59,7 @@
 
   // Entdecken
   page('/screener', 'Entdecken', 'Aktien filtern & finden', function () { App.Screener.initView(); });
+  page('/rising', 'Markt', 'Gestiegen in den letzten 5 Minuten', function () { if (App.Momentum) App.Momentum.initRising(); });
   page('/momentum', 'Markt', 'Steigt jetzt – Aufwärts-Alarme', function () { if (App.Momentum) App.Momentum.initView(); });
   page('/top', 'Entdecken', 'Beste Treffer automatisch finden', function () { if (App.AutoPick) App.AutoPick.initView(); });
   page('/ai', 'Entdecken', 'KI-Vorschläge', function () {

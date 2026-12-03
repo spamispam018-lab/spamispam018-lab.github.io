@@ -21,7 +21,9 @@ window.App.UI = (function () {
       items: [
         { id: 'market', label: 'Übersicht', route: '/market' },
         { id: 'macro', label: 'Makro', route: '/macro' },
-        { id: 'catalysts', label: 'Treiber', route: '/catalysts' }
+        { id: 'catalysts', label: 'Treiber', route: '/catalysts' },
+        { id: 'momentum', label: 'Steigt jetzt', route: '/momentum' },
+        { id: 'rising', label: 'Letzte 5 Min.', route: '/rising' }
       ]
     },
     entdecken: {
@@ -50,7 +52,7 @@ window.App.UI = (function () {
   };
 
   var SECTION_GROUP = {
-    market: 'markt', macro: 'markt', catalysts: 'markt',
+    market: 'markt', macro: 'markt', catalysts: 'markt', momentum: 'markt', rising: 'markt',
     screener: 'entdecken', top: 'entdecken', ai: 'entdecken', strategies: 'entdecken', backtest: 'entdecken', compare: 'entdecken',
     watchlist: 'watchlist',
     portfolio: 'depot', dividends: 'depot', journal: 'depot'
@@ -622,7 +624,7 @@ window.App.UI = (function () {
       var spec = specs.filter(function (s) { return txt.indexOf(s.title) === 0; })[0];
       if (!spec) return;
       card.setAttribute('data-folded', '1');
-      var isOpen = !!open[spec.id];
+      var isOpen = open[spec.id] != null ? !!open[spec.id] : !!spec.defaultOpen;
       var focused = false;
       try { if (sessionStorage.getItem('fold_focus') === spec.id) { focused = true; isOpen = true; sessionStorage.removeItem('fold_focus'); } } catch (_) {}
       var desc0 = spec.desc || '';
