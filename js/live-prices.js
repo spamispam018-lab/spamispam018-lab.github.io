@@ -118,8 +118,12 @@ window.App.Live = (function () {
   }
 
   // ---------------------------------------------------------------- Funktion 1: Live-Kurs
-  function fetchLive(ticker) {
-    return proxyJson('ticker=' + encodeURIComponent(ticker)).then(function (data) {
+  /**
+   * intraday = true: dieselbe Abfrage, aber mit 5-Minuten-Kursen von heute (für die Aufwärts-Alarme).
+   * Kurs und Tagesveränderung bleiben gleich berechnet; zusätzlich kommt der Tagesverlauf zurück.
+   */
+  function fetchLive(ticker, intraday) {
+    return proxyJson('ticker=' + encodeURIComponent(ticker) + (intraday ? '&interval=5m&range=1d' : '')).then(function (data) {
       if (!data.chart || !data.chart.result || !data.chart.result.length) {
         throw new Error('Yahoo lieferte keine Daten für ' + ticker);
       }
@@ -136,8 +140,9 @@ window.App.Live = (function () {
       if (!price) throw new Error('Kein Kurs gefunden für ' + ticker);
       var prev = meta.chartPreviousClose || meta.previousClose || price;
       var pct = ((price - prev) / prev) * 100;
+      var series = intraday ? { ts: result.timestamp || [], c: (result.indicators && result.indicators.quote && result.indicators.quote[0].close) || [], prev: prev } : null;
       return getFxDivisor(meta.currency).then(function (div) {
-        return { price: price / div, pct: pct };
+        return { price: price / div, pct: pct, series: series };
       });
     });
   }
@@ -308,9 +313,11 @@ window.App.Live = (function () {
   }
 
   // ---------------------------------------------------------------- Einzelner Ticker (beide Funktionen)
-  function refreshTicker(ticker, noPersist) {
+  function refreshTicker(ticker, noPersist, opts) {
     var sym = String(ticker).toUpperCase().trim();
-    return fetchLive(sym).then(function (live) {
+    opts = opts || {};
+    return fetchLive(sym, !!opts.intraday).then(function (live) {
+      if (live.series && opts.onSeries) { try { opts.onSeries(sym, live.series); } catch (e) {} }
       var entry = {
         price: live.price,
         changePercent: live.pct,
@@ -367,7 +374,7 @@ window.App.Live = (function () {
     function worker() {
       if (cancelFlag || idx >= list.length) return Promise.resolve();
       var sym = list[idx++];
-      return refreshTicker(sym, true).then(function () {
+      return refreshTicker(sym, true, opts).then(function () {
         progress.ok++;
       }).catch(function () {
         progress.fail++;

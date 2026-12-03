@@ -59,6 +59,7 @@
 
   // Entdecken
   page('/screener', 'Entdecken', 'Aktien filtern & finden', function () { App.Screener.initView(); });
+  page('/momentum', 'Markt', 'Steigt jetzt – Aufwärts-Alarme', function () { if (App.Momentum) App.Momentum.initView(); });
   page('/top', 'Entdecken', 'Beste Treffer automatisch finden', function () { if (App.AutoPick) App.AutoPick.initView(); });
   page('/ai', 'Entdecken', 'KI-Vorschläge', function () {
     if (App.AIInsights) App.AIInsights.initView();
@@ -647,6 +648,7 @@
     App.Router.init();
 
     if (App.UI.maybeOnboard) setTimeout(App.UI.maybeOnboard, 600);
+    if (App.Momentum && App.Momentum.startAuto) App.Momentum.startAuto();   // „Steigt jetzt“: alle 5 Min. Kurse laden
     if (App.Alerts) App.Alerts.startPolling();
     if (App.Transactions) App.Transactions.migrateOldPortfolio();
     if (App.Screener && App.Screener.checkScreenerAlerts) App.Screener.checkScreenerAlerts();
