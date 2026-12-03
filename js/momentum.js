@@ -151,7 +151,7 @@ window.App.Momentum = (function () {
 
 
   /* ---------- Seite „Letzte 5 Min.“ ---------- */
-  var risingEl = null, risingTimer = null;
+  var risingEl = null, risingTimer = null, progTimer = null, wasBusy = false;
   function refreshPage() { if (risingEl && document.body.contains(risingEl) && location.hash.indexOf('#/rising') === 0) renderRising(risingEl); }
 
   function sigRow(s, showTime) {
@@ -171,8 +171,29 @@ window.App.Momentum = (function () {
     renderRising(c);
     risingTimer = setInterval(function () {
       if (!document.body.contains(c) || location.hash.indexOf('#/rising') !== 0) { clearInterval(risingTimer); return; }
-      if (!document.hidden) renderRising(c);
+      if (!document.hidden && !isBusy()) renderRising(c);      // während des Ladens nicht neu aufbauen
     }, 30000);
+    // Fortschritt live anzeigen – Elemente jedes Mal neu suchen, damit ein Neuaufbau nichts einfriert
+    clearInterval(progTimer);
+    wasBusy = isBusy();
+    progTimer = setInterval(function () {
+      if (!document.body.contains(c) || location.hash.indexOf('#/rising') !== 0) { clearInterval(progTimer); return; }
+      var busy = isBusy(), pr = window.App.Live ? window.App.Live.getProgress() : {};
+      if (busy) {
+        var btn = c.querySelector('#rising-run'), bar = c.querySelector('#rising-bar'), fill = c.querySelector('#rising-bar-fill');
+        if (btn) btn.textContent = 'Lädt… ' + (pr.done || 0) + ' / ' + (pr.total || 0) + (pr.fail ? ' · ' + pr.fail + ' Fehler' : '');
+        if (bar) bar.style.display = '';
+        if (fill && pr.total) fill.style.width = Math.round(pr.done / pr.total * 100) + '%';
+      } else if (wasBusy) {
+        renderRising(c);                                         // fertig: Ergebnis zeigen
+      }
+      wasBusy = busy;
+    }, 400);
+  }
+
+  function isBusy() {
+    var L = window.App.Live;
+    return auto.running || !!(L && L.getProgress().running);
   }
 
   function renderRising(c) {
@@ -200,6 +221,8 @@ window.App.Momentum = (function () {
         (ls && ls.closed ? '<div style="font-size:.7rem;color:var(--text-dim);margin-top:6px;">Börsen geschlossen – Werte vom letzten Handelstag, ohne Meldung.</div>' : '') +
         (ls && age > 10 && on && (mk.eu || mk.us) ? '<div style="font-size:.72rem;color:var(--tag-yellow);margin-top:8px;">Die letzte Prüfung ist älter als 10 Minuten – die nächste läuft gleich.</div>' : '') +
         '<div class="mom-actions"><button type="button" class="chip-btn active" id="rising-run">' + (busy ? 'Lädt… ' + (pr.done || 0) + ' / ' + (pr.total || 0) : '⟳ Jetzt alle Kurse laden und prüfen') + '</button></div>' +
+        '<div id="rising-bar" style="height:4px;background:var(--bg-tertiary);border-radius:2px;margin-top:10px;overflow:hidden;' + (busy ? '' : 'display:none;') + '">' +
+          '<div id="rising-bar-fill" style="height:100%;width:' + (busy && pr.total ? Math.round(pr.done / pr.total * 100) : 0) + '%;background:var(--accent-purple-light, #818cf8);transition:width .2s;"></div></div>' +
       '</div>' +
 
       '<div class="card" id="rising-set"><div class="card-header-dotted"><span class="card-title">Einstellungen</span></div>' +
@@ -256,13 +279,9 @@ window.App.Momentum = (function () {
     });
     var r = c.querySelector('#rising-run');
     if (r) r.onclick = function () {
-      if (auto.running || (L && L.getProgress().running)) return;
-      var poll = setInterval(function () {
-        var p = L.getProgress();
-        if (p.running && document.body.contains(r)) r.textContent = 'Lädt… ' + p.done + ' / ' + p.total;
-      }, 500);
+      if (isBusy()) { if (L) L.cancel(); UI.toast('Laden wird abgebrochen…'); return; }   // nochmal tippen = abbrechen
       r.textContent = 'Lädt alle Kurse…';
-      runLocal(true).then(function () { clearInterval(poll); renderRising(c); });
+      runLocal(true).then(function () { renderRising(c); });
     };
   }
 
