@@ -59,9 +59,27 @@
 
   // Entdecken
   page('/screener', 'Entdecken', 'Aktien filtern & finden', function () { App.Screener.initView(); });
-  page('/rising', 'Markt', 'Gestiegen in den letzten 5 Minuten', function () { if (App.Momentum) App.Momentum.initRising(); });
-  page('/momentum', 'Markt', 'Steigt jetzt – Aufwärts-Alarme', function () { if (App.Momentum) App.Momentum.initView(); });
-  page('/top', 'Entdecken', 'Beste Treffer automatisch finden', function () { if (App.AutoPick) App.AutoPick.initView(); });
+  /** Modul bei Bedarf nachladen (falls index.html es noch nicht einbindet) – sonst bliebe die Seite leer. */
+  function withModule(name, src, fn) {
+    if (App[name]) { fn(App[name]); return; }
+    var c = document.getElementById('app-view-content');
+    if (c) c.innerHTML = '<div class="view-container"><div class="state-box"><div class="spinner"></div><p>Lade…</p></div></div>';
+    var sc = document.createElement('script');
+    sc.src = src + '?v=' + Date.now();
+    sc.onload = function () {
+      if (App[name]) {
+        fn(App[name]);
+        if (name === 'Momentum' && App.Momentum.startAuto) App.Momentum.startAuto();
+      } else if (c) c.innerHTML = '<div class="view-container"><div class="state-box"><p>' + src + ' wurde geladen, enthält aber nicht die erwartete Funktion. Bitte die Datei im Repo erneuern.</p></div></div>';
+    };
+    sc.onerror = function () {
+      if (c) c.innerHTML = '<div class="view-container"><div class="state-box"><p>Die Datei <b>' + src + '</b> fehlt im Repo. Bitte aus dem Zip ins Repo kopieren.</p></div></div>';
+    };
+    document.body.appendChild(sc);
+  }
+  page('/rising', 'Markt', 'Gestiegen in den letzten 5 Minuten', function () { withModule('Momentum', 'js/momentum.js', function (M) { M.initRising(); }); });
+  App.Router.register('/momentum', function () { App.Router.navigate('/rising'); });   // alte Links
+  page('/top', 'Entdecken', 'Beste Treffer automatisch finden', function () { withModule('AutoPick', 'js/autopick.js', function (M) { M.initView(); }); });
   page('/ai', 'Entdecken', 'KI-Vorschläge', function () {
     if (App.AIInsights) App.AIInsights.initView();
   });

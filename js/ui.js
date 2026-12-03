@@ -22,7 +22,6 @@ window.App.UI = (function () {
         { id: 'market', label: 'Übersicht', route: '/market' },
         { id: 'macro', label: 'Makro', route: '/macro' },
         { id: 'catalysts', label: 'Treiber', route: '/catalysts' },
-        { id: 'momentum', label: 'Steigt jetzt', route: '/momentum' },
         { id: 'rising', label: 'Letzte 5 Min.', route: '/rising' }
       ]
     },
