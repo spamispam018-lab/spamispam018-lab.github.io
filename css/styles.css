@@ -1667,3 +1667,21 @@ body { overscroll-behavior-y: contain; }
 .sel-opt.on { color: var(--accent-purple-light); font-weight: 700; background: color-mix(in srgb, var(--accent-purple-light) 10%, transparent); border-radius: 10px; }
 .sel-opt:disabled { opacity: .45; }
 .sel-check { font-weight: 800; flex-shrink: 0; }
+.mom-set { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px dashed var(--border-color); }
+.mom-set b { display: block; font-size: .86rem; }
+.mom-set small { display: block; font-size: .72rem; color: var(--text-dim); margin-top: 2px; }
+button.ui-switch { border: 0; cursor: pointer; padding: 0; }
+.mom-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.mom-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.mom-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 0; border-top: 1px dashed var(--border-color); cursor: pointer; }
+.mom-row:first-of-type { border-top: 0; }
+.mom-l { min-width: 0; flex: 1; }
+.mom-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.mom-name { font-size: .8rem; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mom-sub { font-size: .7rem; color: var(--text-dim); margin-top: 4px; }
+.mom-kind.bo { color: var(--bullish); font-weight: 700; }
+.mom-r { text-align: right; flex-shrink: 0; }
+.mom-r15 { font-size: 1rem; font-weight: 800; color: var(--bullish); }
+.mom-r15 small { display: block; font-size: .62rem; font-weight: 600; color: var(--text-dim); }
+.mom-day { font-size: .7rem; color: var(--text-muted); margin-top: 2px; }
+.dt-card-body #rising-card > .card-header-dotted { display: none; }
