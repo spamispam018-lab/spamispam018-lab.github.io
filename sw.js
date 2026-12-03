@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'aktien-app-v11';
+var CACHE_NAME = 'aktien-app-v12';
 var NETWORK_TIMEOUT_MS = 4000;   // danach Cache verwenden (schwaches Netz)
 
 var APP_SHELL = [
