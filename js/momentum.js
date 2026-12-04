@@ -29,10 +29,10 @@ window.App.Momentum = (function () {
   function autoOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } }
   function setAuto(on) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) {} }
   function localCfg() {
-    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark' };
+    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true };
     try { return Object.assign(d, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { return d; }
   }
-  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend })); } catch (e) {} }
+  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false })); } catch (e) {} }
 
   function tzParts(tz, d) {
     d = d || new Date();
@@ -57,6 +57,19 @@ window.App.Momentum = (function () {
   }
 
   /** Gleiche Regel wie im Worker, für 5-Minuten-Kurse */
+  /** Bewegung heute: Kurs, Tag, letzte Stunde (12 × 5 Min.), letzte 15 Min. – für alle Aktien */
+  function moveOf(t, s, mk) {
+    if (!s || !s.c || !s.prev) return null;
+    var start = region(t) === 'us' ? mk.usStart : mk.euStart, pts = [], i, lastTs = 0;
+    for (i = s.ts.length - 1; i >= 0; i--) if (s.ts[i]) { lastTs = s.ts[i]; break; }
+    if (lastTs < start) start = 0;
+    for (i = 0; i < s.c.length; i++) if (s.c[i] > 0 && s.ts[i] >= start) pts.push(s.c[i]);
+    var n = pts.length;
+    if (n < 4) return null;
+    var p = pts[n - 1];
+    return { px: p, day: (p / s.prev - 1) * 100, r60: (p / pts[Math.max(0, n - 13)] - 1) * 100, r15: (p / pts[n - 4] - 1) * 100 };
+  }
+
   function signalOf(t, s, cfg, mk) {
     if (!s || !s.c || !s.prev) return null;
     // Nur Kurse von heute (Tagesbeginn der jeweiligen Börse); außerhalb der Handelszeit: letzter Handelstag
@@ -120,11 +133,13 @@ window.App.Momentum = (function () {
         }).catch(function () {});
       }));
       return ixP.then(function () { return L.refreshAll(tickers, { concurrency: 6, intraday: true, onSeries: function (t, s) { series[t] = s; } }); }).then(function (pr) {
-        var found = [];
+        var found = [], moves = {};
         Object.keys(series).forEach(function (t) {
           if (etf[t]) return;
           var rg = region(t);
           if ((mk.eu || mk.us || mk.usPre) && !((rg === 'eu' && mk.eu) || (rg === 'us' && mk.us))) return;   // Kurse von gestern nicht zeigen
+          var mv = moveOf(t, series[t], mk);
+          if (mv) { mv.t = t; mv.n = names[t] || t; moves[t] = mv; }
           var sg = signalOf(t, series[t], cfg, mk);
           if (sg) {
             sg.n = names[t] || t;
@@ -148,14 +163,46 @@ window.App.Momentum = (function () {
           sg.nr = c.n + 1; sg.at = new Date().toISOString();
           fresh.push(sg);
         });
+        // Starke Bewegung in der letzten Stunde + „Heute im Blick“ (bleibt den ganzen Tag stehen)
+        var hMin = cfg.hourMin || 5, hour = [], hourDown = [], hourFresh = [];
+        Object.keys(moves).forEach(function (t) {
+          var m = moves[t];
+          if (m.r60 >= hMin && m.day > 0) hour.push(m);
+          else if (m.r60 <= -hMin && m.day < 0) hourDown.push(m);
+        });
+        hour.sort(function (a, b) { return b.r60 - a.r60; }); hourDown.sort(function (a, b) { return a.r60 - b.r60; });
+        day.seen = day.seen || {};
+        var addSeen = function (x, why, dir) {
+          var z = day.seen[x.t];
+          if (z) { z.hits = (z.hits || 1) + 1; if (z.why.indexOf(why) === -1) z.why += ',' + why; return; }
+          day.seen[x.t] = { t: x.t, n: x.n || names[x.t] || x.t, at: new Date().toISOString(), px: x.px, why: why, dir: dir, hits: 1 };
+        };
+        var live = mk.eu || mk.us;
+        if (live) {
+          fresh.forEach(function (sg) { addSeen(sg, '5m', sg.dir); });
+          hour.concat(hourDown).forEach(function (x) {
+            var key = 'h:' + (x.r60 < 0 ? 'v:' : '') + x.t;
+            if (day.counts[key]) return;
+            day.counts[key] = { n: 1, ts: Date.now(), px: x.px };
+            addSeen(x, '1h', x.r60 < 0 ? 'down' : 'up');
+            if (cfg.hourPush !== false && (x.r60 > 0 || cfg.notifyDown)) hourFresh.push(x);
+          });
+        }
+        var track = {};
+        Object.keys(day.seen).concat(positions().map(function (p) { return p.t; })).forEach(function (t) {
+          var m = moves[t]; if (m) track[t] = { px: m.px, day: m.day, r60: m.r60 };
+        });
         day.log = fresh.concat(day.log).slice(0, 150);
         try { localStorage.setItem(LDAY_KEY, JSON.stringify(day)); } catch (e) {}
         auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok, fail: pr.fail || 0, cancelled: !!pr.cancelled,
           signals: found.filter(function (x) { return x.dir === 'up'; }).slice(0, 40),
           falls: found.filter(function (x) { return x.dir === 'down'; }).slice(0, 40),
-          closed: !mk.eu && !mk.us };
+          closed: !mk.eu && !mk.us,
+          hour: hour.slice(0, 40), hourDown: hourDown.slice(0, 20), hourMin: hMin, track: track };
         try { localStorage.setItem(SCAN_KEY, JSON.stringify(auto.lastScan)); } catch (e) {}
         if (fresh.length) notifyLocal(fresh);
+        if (hourFresh.length && !srv.sub) sysNotify((hourFresh[0].r60 > 0 ? '🚀 ' : '🔻 ') + (hourFresh.length === 1 ? hourFresh[0].t + ' ' + pct(hourFresh[0].r60) + ' in 1 Std.' : hourFresh.length + ' Aktien stark in 1 Std.'),
+          hourFresh.slice(0, 5).map(function (x) { return x.t + ' ' + pct(x.r60) + ' in 1 Std. · Tag ' + pct(x.day); }).join('\n'));
         recordSignals(fresh);
         checkStops(series);
         refreshPage();
@@ -542,7 +589,7 @@ window.App.Momentum = (function () {
       return (uni || []).filter(function (u) { return u && u.ticker; }).map(function (u) { return { t: u.ticker, n: String(u.name || u.ticker).slice(0, 40), e: u.sector === 'ETF' ? 1 : 0 }; });
     });
   }
-  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, enabled: true }; }
+  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, enabled: true }; }
 
   function enablePush() {
     if (!pushSupported()) return Promise.reject(new Error('Dieses Gerät kann keine Push-Nachrichten empfangen. Tipp: App über „Zum Startbildschirm hinzufügen“ installieren.'));
@@ -723,6 +770,41 @@ window.App.Momentum = (function () {
     if (s.vwapOk === false) t.push(['bad', up ? 'unter VWAP' : 'über VWAP']);
     return t.length ? '<div class="mom-tags">' + t.map(function (x) { return '<span class="mom-tag ' + x[0] + '">' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '';
   }
+  function hourRow(x) {
+    var dn = x.r60 < 0;
+    return '<div class="mom-row" data-mom-t="' + esc(x.t) + '" role="button" tabindex="0">' +
+      '<div class="mom-l"><div class="mom-top"><span class="ticker-badge">' + esc(x.t) + '</span><span class="mom-name">' + esc(x.n || '') + '</span></div>' +
+        '<div class="mom-sub">' + window.App.Format.number(x.px, 2) + ' · 15 Min. ' + pct(x.r15) + (x.pre ? ' · vorbörslich' : '') + '</div>' +
+        (!dn ? '<div class="mom-stop">' + (held[x.t] ? '<b>gekauft</b>' : '<button type="button" class="mom-buy" data-mom-buy="' + esc(x.t) + '">Gekauft</button>') + '</div>' : '') +
+      '</div>' +
+      '<div class="mom-r"><div class="mom-r15' + (dn ? ' dn' : '') + '">' + pct(x.r60) + '<small>1 Std.</small></div><div class="mom-day">Tag ' + pct(x.day) + '</div></div></div>';
+  }
+  function hourHtml(hour, hourDown, hMin, ls) {
+    return '<div class="card" id="rising-hour"><div class="card-header-dotted"><span class="card-title">In der letzten Stunde</span><span class="sector-label">' + hour.length + '</span></div>' +
+      '<div style="font-size:.72rem;color:var(--text-dim);margin-bottom:6px;">Mindestens ' + hMin + ' % in 60 Minuten' + (ls ? ' · Stand ' + time(ls.at) + ' Uhr' : '') + '</div>' +
+      (hour.length ? hour.map(hourRow).join('') : '<div style="font-size:.78rem;color:var(--text-dim);padding:8px 0;">' + (ls && ls.hour ? 'Gerade keine Aktie, die in der letzten Stunde um ' + hMin + ' % oder mehr gestiegen ist.' : 'Erscheint ab der nächsten Prüfung.') + '</div>') +
+      (hourDown.length ? '<div class="mom-lbl" style="margin-top:12px;">Gefallen (−' + hMin + ' % oder mehr)</div>' + hourDown.map(hourRow).join('') : '') +
+    '</div>';
+  }
+  function watchHtml(watch) {
+    var why = function (w) { return String(w || '').split(',').map(function (x) { return x === '5m' ? '5-Min.-Signal' : x === '1h' ? '1-Std.-Anstieg' : x; }).join(' + '); };
+    var rows = watch.map(function (x) {
+      var dn = x.dir === 'down', c2 = x.cur, s2 = x.since;
+      var good = s2 == null ? '' : (dn ? s2 <= 0 : s2 >= 0) ? '' : ' dn';
+      return '<div class="mom-row" data-mom-t="' + esc(x.t) + '" role="button" tabindex="0">' +
+        '<div class="mom-l"><div class="mom-top"><span class="ticker-badge">' + esc(x.t) + '</span><span class="mom-name">' + esc(x.n || '') + '</span></div>' +
+          '<div class="mom-sub">' + (dn ? '📉 ' : '📈 ') + 'seit ' + esc(time(x.at)) + ' Uhr · ' + esc(why(x.why)) + (x.hits > 1 ? ' · ' + x.hits + '× aufgefallen' : '') + '</div>' +
+          '<div class="mom-sub">' + window.App.Format.number(x.px, 2) + ' → ' + (c2 ? window.App.Format.number(c2.px, 2) : '–') + '</div>' +
+          (c2 ? '<div class="mom-tags"><span class="mom-tag">Tag ' + pct(c2.day) + '</span><span class="mom-tag">1 Std. ' + pct(c2.r60) + '</span></div>' : '') +
+          (!dn ? '<div class="mom-stop">' + (held[x.t] ? '<b>gekauft</b>' : '<button type="button" class="mom-buy" data-mom-buy="' + esc(x.t) + '">Gekauft</button>') + '</div>' : '') +
+        '</div>' +
+        '<div class="mom-r"><div class="mom-r15' + (s2 != null && s2 < 0 ? ' dn' : '') + good.replace(' dn', '') + '">' + (s2 == null ? '–' : pct(s2)) + '<small>seit Meldung</small></div></div></div>';
+    }).join('');
+    return '<div class="card" id="rising-watch"><div class="card-header-dotted"><span class="card-title">Heute im Blick</span><span class="sector-label">' + watch.length + '</span></div>' +
+      '<div style="font-size:.72rem;color:var(--text-dim);margin-bottom:6px;line-height:1.45;">Jede Aktie, die heute ein 5-Min.-Signal hatte oder in einer Stunde stark gestiegen ist, bleibt hier bis Börsenschluss – mit Kurs bei der ersten Meldung und jetzt.</div>' +
+      (rows || '<div style="font-size:.78rem;color:var(--text-dim);padding:8px 0;">Heute ist noch nichts aufgefallen.</div>') +
+    '</div>';
+  }
   var held = {};
   function sigRow(s, showTime) {
     var dn = s.dir === 'down';
@@ -800,7 +882,7 @@ window.App.Momentum = (function () {
     var mk = marketsOpen(), on = autoOn(), cfg = localCfg();
     var ls = auto.lastScan, sl = srv.data && srv.data.latest;
     // Jüngste Prüfung zeigen: App selbst oder Alarm-Worker (läuft auch bei geschlossener App)
-    if (sl && sl.at && Array.isArray(sl.signals) && (!ls || sl.at > ls.at)) ls = { at: sl.at, ok: sl.ok, total: sl.requested, fail: sl.requested && sl.ok < sl.requested ? sl.requested - sl.ok : 0, signals: sl.signals, falls: sl.falls || [], closed: sl.closed, from: 'Worker' };
+    if (sl && sl.at && Array.isArray(sl.signals) && (!ls || sl.at > ls.at)) ls = { at: sl.at, ok: sl.ok, total: sl.requested, fail: sl.requested && sl.ok < sl.requested ? sl.requested - sl.ok : 0, signals: sl.signals, falls: sl.falls || [], closed: sl.closed, from: 'Worker', hour: sl.hour, hourDown: sl.hourDown, hourMin: sl.hourMin, track: sl.track };
     var L = window.App.Live, pr = L ? L.getProgress() : {};
     var age = ls ? Math.round((Date.now() - new Date(ls.at).getTime()) / 60000) : null;
     var list = ls ? (ls.signals || []) : [];
@@ -831,10 +913,36 @@ window.App.Momentum = (function () {
     merged.sort(function (a, b) { return String(b.at || '') < String(a.at || '') ? -1 : 1; });
     day = { day: day.day, counts: day.counts, log: merged };
     var rises = [0.5, 0.75, 1, 1.5, 2];
+    // Letzte Stunde: aus der jüngsten Prüfung (App oder Worker)
+    var hour = (ls && ls.hour) || [], hourDown = (ls && ls.hourDown) || [], hMin = (ls && ls.hourMin) || cfg.hourMin || 5;
+    // Heute im Blick: App + Worker zusammen (frühester Eintrag zählt), aktueller Kurs aus der jüngsten Prüfung
+    var seenAll = {};
+    [localDay(mk.day).seen || {}, (srv.data && srv.data.seen) || {}].forEach(function (src) {
+      Object.keys(src).forEach(function (t) {
+        var x = src[t], y = seenAll[t];
+        if (!y) { seenAll[t] = Object.assign({}, x); return; }
+        if (String(x.at) < String(y.at)) { y.at = x.at; y.px = x.px; }
+        String(x.why || '').split(',').forEach(function (w) { if (w && y.why.indexOf(w) === -1) y.why += ',' + w; });
+        y.hits = Math.max(y.hits || 1, x.hits || 1);
+      });
+    });
+    var trA = (auto.lastScan && auto.lastScan.track) || {}, trW = (sl && sl.track) || {};
+    var newerW = sl && sl.at && (!auto.lastScan || sl.at > auto.lastScan.at);
+    var curOf = function (t) { return (newerW ? trW[t] || trA[t] : trA[t] || trW[t]) || null; };
+    var watch = Object.keys(seenAll).map(function (t) {
+      var x = seenAll[t], c2 = curOf(t);
+      x.cur = c2; x.since = c2 && x.px ? (c2.px / x.px - 1) * 100 : null;
+      return x;
+    }).sort(function (a, b) { return (b.since == null ? -999 : b.since) - (a.since == null ? -999 : a.since); });
     held = {};
     positions().forEach(function (p) { held[p.t] = 1; });
     var sigByT = {};
     day.log.slice().reverse().concat(list).forEach(function (x) { if (x.dir !== 'down') sigByT[x.t] = x; });
+    watch.concat(hour).forEach(function (x) {
+      if (sigByT[x.t] || x.dir === 'down') return;
+      var px = x.cur ? x.cur.px : x.px;
+      if (px) sigByT[x.t] = { t: x.t, n: x.n, px: px, stop: px * 0.98, dir: 'up' };
+    });
 
     var html = '<div class="view-container">' +
       '<div class="page-head"><div><h2 style="font-size:1.25rem;font-weight:700;margin-bottom:4px;">Letzte 5 Minuten</h2>' +
@@ -857,6 +965,8 @@ window.App.Momentum = (function () {
           '<div class="state-box" style="padding:14px 6px;"><p style="font-size:.8rem;">' + (ls ? (ls.falls ? 'Bei der letzten Prüfung ist keine Aktie nach unseren Regeln gefallen.' : 'Fallende Kurse werden ab der nächsten Prüfung erkannt.') : 'Noch keine Prüfung.') + '</p></div>') +
       '</div>' +
 
+      hourHtml(hour, hourDown, hMin, ls) +
+      watchHtml(watch) +
       positionsHtml(sigByT) +
 
       '<div class="card" id="rising-set"><div class="card-header-dotted"><span class="card-title">Einstellungen</span></div>' +
@@ -871,6 +981,12 @@ window.App.Momentum = (function () {
         '<div class="mom-chips">' + rises.map(function (r) {
           return '<button type="button" class="chip-btn' + (Math.abs(cfg.minRise - r) < 0.01 ? ' active' : '') + '" data-mom-rise="' + r + '">' + String(r).replace('.', ',') + ' %</button>';
         }).join('') + '</div>' +
+        '<div style="font-size:.78rem;font-weight:700;margin:14px 0 6px;">Starke Bewegung in 1 Stunde</div>' +
+        '<div class="mom-chips">' + [3, 5, 7, 10].map(function (r) {
+          return '<button type="button" class="chip-btn' + ((cfg.hourMin || 5) === r ? ' active' : '') + '" data-mom-hour="' + r + '">' + r + ' %</button>';
+        }).join('') + '</div>' +
+        '<div class="mom-set" style="margin-top:6px;"><div><b>Stunden-Anstieg melden</b><small>Einmal je Aktie und Tag (🚀), fallend nur wenn „Fallende Kurse melden“ an ist.</small></div>' +
+          '<button type="button" class="ui-switch' + (cfg.hourPush !== false ? ' on' : '') + '" id="mom-hpush" role="switch" aria-checked="' + (cfg.hourPush !== false) + '" aria-label="Stunden-Anstieg melden an/aus"></button></div>' +
         '<div style="font-size:.7rem;color:var(--text-dim);line-height:1.5;margin-top:6px;">Kleiner = früher, aber mehr Fehlsignale. Höchstens ' + cfg.maxPerDay + ' Meldungen je Aktie, Richtung und Tag, frühestens ' + cfg.gapMin + ' Min. nach der letzten und nur bei neuem Hoch bzw. Tief.</div>' +
         pushHtml() +
       '</div>' +
@@ -892,6 +1008,10 @@ window.App.Momentum = (function () {
         summary: function () { return list.length ? list.length + (list.length === 1 ? ' Aktie' : ' Aktien') + ': ' + list.slice(0, 5).map(function (s) { return s.t; }).join(', ') + ' · ' + time(ls.at) + ' Uhr' : (ls ? 'Keine Aktie gestiegen · ' + time(ls.at) + ' Uhr' : 'Noch keine Prüfung'); } },
       { id: 'mk-falling', title: 'Gefallen in den letzten 5 Minuten', defaultOpen: true, desc: 'Aktien der jüngsten Prüfung',
         summary: function () { return falls.length ? falls.length + (falls.length === 1 ? ' Aktie' : ' Aktien') + ': ' + falls.slice(0, 5).map(function (s) { return s.t; }).join(', ') + ' · ' + time(ls.at) + ' Uhr' : (ls ? 'Keine Aktie gefallen · ' + time(ls.at) + ' Uhr' : 'Noch keine Prüfung'); } },
+      { id: 'mk-rising-hour', title: 'In der letzten Stunde', defaultOpen: true, desc: 'Starke Bewegung in 60 Minuten',
+        summary: function () { return hour.length ? hour.length + ' ≥ +' + hMin + ' %: ' + hour.slice(0, 4).map(function (x) { return x.t + ' ' + pct(x.r60); }).join(', ') : 'Keine Aktie ≥ +' + hMin + ' % in 1 Std.'; } },
+      { id: 'mk-rising-watch', title: 'Heute im Blick', defaultOpen: true, desc: 'Alles, was heute auffiel – mit aktuellem Stand',
+        summary: function () { return watch.length ? watch.length + (watch.length === 1 ? ' Aktie' : ' Aktien') + ' · ' + watch.slice(0, 3).map(function (x) { return x.t + (x.since != null ? ' ' + pct(x.since) : ''); }).join(', ') : 'Heute noch nichts aufgefallen'; } },
       { id: 'mk-rising-pos', title: 'Meine Positionen heute', defaultOpen: true, desc: 'Gekaufte Aktien mit Stop',
         summary: function () { var l = positions().filter(function (p) { return !p.sold; }); return l.length ? l.length + ' offen: ' + l.map(function (p) { return p.t + (p.stopHit ? ' 🛑' : ''); }).join(', ') : 'Keine offene Position'; } },
       { id: 'mk-rising-set', title: 'Einstellungen', desc: 'Automatik und Mindestbewegung',
@@ -1004,6 +1124,11 @@ window.App.Momentum = (function () {
         renderRising(c);
       };
     });
+    c.querySelectorAll('[data-mom-hour]').forEach(function (b) {
+      b.onclick = function () { var lc = localCfg(); lc.hourMin = Number(b.getAttribute('data-mom-hour')); saveCfg(lc); pushCfg(); renderRising(c); };
+    });
+    var hp = c.querySelector('#mom-hpush');
+    if (hp) hp.onclick = function () { var lc = localCfg(); lc.hourPush = lc.hourPush === false; saveCfg(lc); pushCfg(); renderRising(c); };
     var pre = c.querySelector('#mom-pre');
     if (pre) pre.onclick = function () {
       var lc = localCfg(); lc.usPre = lc.usPre === false; saveCfg(lc); pushCfg();
