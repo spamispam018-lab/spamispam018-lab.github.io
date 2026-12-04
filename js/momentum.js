@@ -233,13 +233,27 @@ window.App.Momentum = (function () {
   function startAuto() {
     clearInterval(auto.tick);
     if (!autoOn()) return;
+    var due = function () {
+      if (Date.now() - auto.lastRun < INTERVAL) return;
+      // Läuft der Alarm-Worker (Push an, letzte Prüfung < 12 Min.), lädt die App nicht selbst alle Kurse –
+      // sie holt nur sein Ergebnis. Sonst wie bisher selbst prüfen.
+      var check = Date.now() - srv.loadedAt > 60000 ? loadServer() : Promise.resolve();
+      check.then(function () {
+        if (workerActive()) { auto.lastRun = Date.now(); refreshPage(); return; }
+        runLocal(false);
+      });
+    };
     auto.tick = setInterval(function () {
       if (!autoOn()) { clearInterval(auto.tick); return; }
       checkReminder();
       if (document.hidden) return;
-      if (Date.now() - auto.lastRun >= INTERVAL) runLocal(false);
+      due();
     }, 30000);
-    if (Date.now() - auto.lastRun >= INTERVAL) setTimeout(function () { runLocal(false); }, 3000);
+    setTimeout(due, 3000);
+  }
+  function workerActive() {
+    var sl = srv.data && srv.data.latest;
+    return !!(srv.sub && sl && sl.at && Date.now() - new Date(sl.at).getTime() < 12 * 60000 && (sl.ok || 0) > 0);
   }
 
 
@@ -899,7 +913,7 @@ window.App.Momentum = (function () {
     }
     var busy = auto.running || pr.running;
     var next = on && auto.lastRun ? Math.max(0, Math.round((auto.lastRun + INTERVAL - Date.now()) / 60000)) : null;
-    var status = busy ? 'Lädt gerade… ' + (pr.done || 0) + ' / ' + (pr.total || 0) :
+    var status = workerActive() && !busy ? 'Der Alarm-Worker prüft alle 5 Min. im Hintergrund – die App zeigt nur sein Ergebnis und lädt nicht selbst' : busy ? 'Lädt gerade… ' + (pr.done || 0) + ' / ' + (pr.total || 0) :
       !on ? 'Aus – nur auf Knopfdruck' :
       (!mk.eu && !mk.us ? 'Wartet auf die Handelszeit (Europa ab 9:15, USA ab 15:45 Uhr' + (cfg.usPre !== false ? ', vorbörslich per Alarm-Worker ab 10:15 Uhr' : '') + ')' : 'An' + (next != null ? ' · nächste Prüfung in ' + (next || 'unter 1') + ' Min.' : ''));
     var sub = ls ? (ls.from ? 'Alarm-Worker · ' : '') + 'Stand ' + time(ls.at) + ' Uhr' + (age != null ? ' (vor ' + (age < 1 ? 'unter 1' : age) + ' Min.)' : '') + ' · ' + (ls.ok || 0) + (ls.total ? ' von ' + ls.total : '') + ' Kurse geladen' + (ls.fail ? ' · ' + ls.fail + ' Fehler' : '') + (ls.cancelled ? ' · abgebrochen' : '') : 'Noch keine Prüfung';
