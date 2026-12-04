@@ -29,16 +29,19 @@ window.App.Momentum = (function () {
   function autoOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } }
   function setAuto(on) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) {} }
   function localCfg() {
-    var d = { minRise: 1, maxPerDay: 5, gapMin: 30 };
+    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true };
     try { return Object.assign(d, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { return d; }
   }
-  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin })); } catch (e) {} }
+  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false })); } catch (e) {} }
 
   function tzParts(tz, d) {
-    var f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false });
+    d = d || new Date();
+    var f = new Intl.DateTimeFormat('en-CA', { timeZone: tz, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', weekday: 'short', hour12: false });
     var o = {};
-    f.formatToParts(d || new Date()).forEach(function (p) { o[p.type] = p.value; });
-    return { date: o.year + '-' + o.month + '-' + o.day, hm: (Number(o.hour) % 24) * 60 + Number(o.minute), wd: o.weekday };
+    f.formatToParts(d).forEach(function (p) { o[p.type] = p.value; });
+    var hh = Number(o.hour) % 24, mm = Number(o.minute), sec = Number(o.second) || 0;
+    o.dayStart = Math.floor(d.getTime() / 1000) - (hh * 3600 + mm * 60 + sec);
+    return { date: o.year + '-' + o.month + '-' + o.day, hm: hh * 60 + mm, wd: o.weekday, dayStart: o.dayStart };
   }
   function region(t) {
     if (!/\./.test(t)) return 'us';
@@ -48,17 +51,22 @@ window.App.Momentum = (function () {
   function marketsOpen() {
     var be = tzParts('Europe/Berlin'), ny = tzParts('America/New_York');
     var wk = function (p) { return p.wd !== 'Sat' && p.wd !== 'Sun'; };
-    return { eu: wk(be) && be.hm >= 9 * 60 + 15 && be.hm <= 17 * 60 + 35, us: wk(ny) && ny.hm >= 9 * 60 + 45 && ny.hm <= 16 * 60, day: be.date, nyDay: ny.date };
+    return { eu: wk(be) && be.hm >= 9 * 60 + 15 && be.hm <= 17 * 60 + 35, us: wk(ny) && ny.hm >= 9 * 60 + 45 && ny.hm <= 16 * 60, day: be.date, nyDay: ny.date,
+      euStart: be.dayStart, usStart: ny.dayStart, beHm: be.hm, nyHm: ny.hm, euWk: wk(be), usWk: wk(ny) };
   }
 
   /** Gleiche Regel wie im Worker, für 5-Minuten-Kurse */
   function signalOf(t, s, cfg, mk) {
     if (!s || !s.c || !s.prev) return null;
-    var tz = region(t) === 'us' ? 'America/New_York' : 'Europe/Berlin', day = tz === 'America/New_York' ? mk.nyDay : mk.day;
-    var pts = [];
-    for (var i = 0; i < s.c.length; i++) {
+    // Nur Kurse von heute (Tagesbeginn der jeweiligen Börse); außerhalb der Handelszeit: letzter Handelstag
+    var start = region(t) === 'us' ? mk.usStart : mk.euStart;
+    var pts = [], i;
+    var lastTs = 0;
+    for (i = s.ts.length - 1; i >= 0; i--) if (s.ts[i]) { lastTs = s.ts[i]; break; }
+    if (lastTs < start) start = 0;      // range=1d liefert nur die letzte Sitzung: ist sie von gestern, alle Kurse nehmen
+    for (i = 0; i < s.c.length; i++) {
       var v = s.c[i];
-      if (v != null && v > 0 && s.ts[i] && tzParts(tz, new Date(s.ts[i] * 1000)).date === day) pts.push(v);
+      if (v != null && v > 0 && s.ts[i] >= start) pts.push(v);
     }
     if (pts.length < 7) return null;
     var n = pts.length, p = pts[n - 1];
@@ -70,11 +78,19 @@ window.App.Momentum = (function () {
     var slope = (n * sxy - sx * sy) / den, icpt = (sy - slope * sx) / n, line = icpt + slope * (n - 1), ss = 0;
     for (i = 0; i < n; i++) { var e = pts[i] - (icpt + slope * i); ss += e * e; }
     var sd = Math.sqrt(ss / Math.max(1, n - 2)), slopeH = slope / (sy / n) * 100 * 12;
-    var fast = r15 >= cfg.minRise || r30 >= cfg.minRise * 1.5;
-    if (!(fast && slope > 0 && p >= line && dayChg > 0)) return null;
-    var bo = p > line + 1.5 * sd;
-    return { t: t, px: p, r15: r15, r30: r30, day: dayChg, slopeH: slopeH, kind: bo ? 'Ausbruch über den Tageskanal' : 'Im steigenden Tageskanal',
-      score: Math.max(r15, r30 / 1.5) + slopeH + (bo ? 0.5 : 0) };
+    var up = (r15 >= cfg.minRise || r30 >= cfg.minRise * 1.5) && slope > 0 && p >= line && dayChg > 0;
+    // Spiegelbild für fallende Kurse: schneller Rückgang, fallender Tageskanal, Kurs auf/unter der Linie, Tag im Minus
+    var down = (r15 <= -cfg.minRise || r30 <= -cfg.minRise * 1.5) && slope < 0 && p <= line && dayChg < 0;
+    if (!up && !down) return null;
+    if (up) {
+      var bo = p > line + 1.5 * sd;
+      var stop = Math.min.apply(null, pts.slice(Math.max(0, n - 7), n - 1)) * 0.998;   // knapp unter dem 30-Min.-Tief
+      return { dir: 'up', t: t, px: p, stop: stop, stopPct: (stop / p - 1) * 100, r15: r15, r30: r30, day: dayChg, slopeH: slopeH, kind: bo ? 'Ausbruch über den Tageskanal' : 'Im steigenden Tageskanal',
+        score: Math.max(r15, r30 / 1.5) + slopeH + (bo ? 0.5 : 0) };
+    }
+    var bd = p < line - 1.5 * sd;
+    return { dir: 'down', t: t, px: p, r15: r15, r30: r30, day: dayChg, slopeH: slopeH, kind: bd ? 'Durchbruch unter den Tageskanal' : 'Im fallenden Tageskanal',
+      score: Math.max(-r15, -r30 / 1.5) - slopeH + (bd ? 0.5 : 0) };
   }
 
   function localDay(day) {
@@ -107,18 +123,25 @@ window.App.Momentum = (function () {
         found.forEach(function (sg) {
           var r = region(sg.t);
           if (!((r === 'eu' && mk.eu) || (r === 'us' && mk.us))) return;     // Börse zu: nur anzeigen
-          var c = day.counts[sg.t] || { n: 0, ts: 0, px: 0 };
-          if (c.n >= cfg.maxPerDay || (c.ts && Date.now() - c.ts < cfg.gapMin * 60000) || (c.px && sg.px < c.px * 1.005)) return;
-          day.counts[sg.t] = { n: c.n + 1, ts: Date.now(), px: sg.px };
+          if (sg.dir === 'down' && !cfg.notifyDown) return;                   // fallende nur anzeigen, wenn nicht gewünscht
+          var key = sg.dir === 'down' ? 'v:' + sg.t : sg.t;                  // getrennte Zähler für steigend/fallend
+          var c = day.counts[key] || { n: 0, ts: 0, px: 0 };
+          var newExtreme = sg.dir === 'down' ? sg.px <= c.px * 0.995 : sg.px >= c.px * 1.005;
+          if (c.n >= cfg.maxPerDay || (c.ts && Date.now() - c.ts < cfg.gapMin * 60000) || (c.px && !newExtreme)) return;
+          day.counts[key] = { n: c.n + 1, ts: Date.now(), px: sg.px };
           sg.nr = c.n + 1; sg.at = new Date().toISOString();
           fresh.push(sg);
         });
         day.log = fresh.concat(day.log).slice(0, 150);
         try { localStorage.setItem(LDAY_KEY, JSON.stringify(day)); } catch (e) {}
-        auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok, signals: found.slice(0, 40),
+        auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok,
+          signals: found.filter(function (x) { return x.dir === 'up'; }).slice(0, 40),
+          falls: found.filter(function (x) { return x.dir === 'down'; }).slice(0, 40),
           closed: !mk.eu && !mk.us };
         try { localStorage.setItem(SCAN_KEY, JSON.stringify(auto.lastScan)); } catch (e) {}
         if (fresh.length) notifyLocal(fresh);
+        recordSignals(fresh);
+        checkStops(series);
         refreshPage();
         return auto.lastScan;
       });
@@ -127,11 +150,17 @@ window.App.Momentum = (function () {
   }
 
   /** Meldung auf diesem Gerät (solange die App offen ist) */
-  function notifyLocal(fresh) {
+  function notifyLocal(all) {
+    if (srv.sub) return;                         // Push vom Alarm-Worker aktiv – sonst käme alles doppelt
+    var ups = all.filter(function (s) { return s.dir !== 'down'; }), downs = all.filter(function (s) { return s.dir === 'down'; });
+    if (ups.length) notifyOne(ups, '📈', 'steigt gerade', 'steigen gerade', 'Ausbruch');
+    if (downs.length) notifyOne(downs, '📉', 'fällt gerade', 'fallen gerade', 'Durchbruch');
+  }
+  function notifyOne(fresh, ico, one, many, strong) {
     var top = fresh.slice(0, 4);
-    var title = fresh.length === 1 ? '📈 ' + top[0].t + ' steigt gerade' : '📈 ' + fresh.length + ' Aktien steigen gerade';
-    var body = top.map(function (s) { return s.t + ' ' + pct(s.r15) + ' in 15 Min. · Tag ' + pct(s.day) + (s.kind.indexOf('Ausbruch') === 0 ? ' · Ausbruch' : ''); }).join('\n');
-    if (window.App.UI) window.App.UI.toast(title.replace('📈 ', '') + ' – siehe „Letzte 5 Min.“');
+    var title = fresh.length === 1 ? ico + ' ' + top[0].t + ' ' + one : ico + ' ' + fresh.length + ' Aktien ' + many;
+    var body = top.map(function (s) { return s.t + ' ' + pct(s.r15) + ' in 15 Min. · Tag ' + pct(s.day) + (s.kind.indexOf(strong) === 0 ? ' · ' + strong : ''); }).join('\n');
+    if (window.App.UI) window.App.UI.toast(title.replace(ico + ' ', '') + ' – siehe „Letzte 5 Min.“');
     if (!('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
     navigator.serviceWorker.ready.then(function (reg) {
       reg.showNotification(title, { body: body, tag: 'mom-local-' + Date.now(), icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: './#/rising' } });
@@ -143,6 +172,7 @@ window.App.Momentum = (function () {
     if (!autoOn()) return;
     auto.tick = setInterval(function () {
       if (!autoOn()) { clearInterval(auto.tick); return; }
+      checkReminder();
       if (document.hidden) return;
       if (Date.now() - auto.lastRun >= INTERVAL) runLocal(false);
     }, 30000);
@@ -150,17 +180,419 @@ window.App.Momentum = (function () {
   }
 
 
+  /* =====================================================================================================
+   * Handeln: Positionen (gekauft), Stop-Alarm, Erinnerung vor Börsenschluss
+   * ===================================================================================================== */
+  var POS_KEY = 'mom_pos_v1', REM_KEY = 'mom_remind_v1', JOUR_KEY = 'mom_journal_v1', FEE_KEY = 'mom_fee_v1', BT_KEY = 'mom_bt_v1';
+  var PROXY = 'https://yahoo-proxy.spamispam018.workers.dev';
+
+  function todayKey() { return marketsOpen().day; }
+  function positions() {
+    var d = null;
+    try { d = JSON.parse(localStorage.getItem(POS_KEY) || 'null'); } catch (e) {}
+    return d && d.day === todayKey() ? d.list : [];
+  }
+  function savePositions(list) {
+    try { localStorage.setItem(POS_KEY, JSON.stringify({ day: todayKey(), list: list })); } catch (e) {}
+    if (srv.data) api('/positions', { list: list }).catch(function () {});        // Worker prüft den Stop auch bei geschlossener App
+  }
+  function buy(sg) {
+    var list = positions().filter(function (p) { return p.t !== sg.t; });
+    list.push({ t: sg.t, n: sg.n, entry: sg.px, stop: sg.stop || sg.px * 0.98, at: new Date().toISOString(), sold: false });
+    savePositions(list);
+  }
+  function sell(t) {
+    var list = positions().map(function (p) { if (p.t === t) { p.sold = true; p.soldAt = new Date().toISOString(); } return p; });
+    savePositions(list);
+  }
+  function removePos(t) { savePositions(positions().filter(function (p) { return p.t !== t; })); }
+
+  /** Stop-Prüfung mit den frisch geladenen Kursen (App offen) */
+  function checkStops(series) {
+    var list = positions(), hits = [], changed = false;
+    list.forEach(function (p) {
+      if (p.sold || p.stopHit || !series[p.t]) return;
+      var c = series[p.t].c || [], lp = null;
+      for (var i = c.length - 1; i >= 0; i--) if (c[i] > 0) { lp = c[i]; break; }
+      if (lp && lp <= p.stop) { p.stopHit = new Date().toISOString(); p.hitPx = lp; hits.push(p); changed = true; }
+    });
+    if (changed) { try { localStorage.setItem(POS_KEY, JSON.stringify({ day: todayKey(), list: list })); } catch (e) {} }
+    if (hits.length) sysNotify('🛑 ' + hits.map(function (p) { return p.t; }).join(', ') + ' unter deinem Stop',
+      hits.map(function (p) { return p.t + ' ' + window.App.Format.number(p.hitPx, 2) + ' – Stop war ' + window.App.Format.number(p.stop, 2); }).join('\n'));
+  }
+
+  /** Erinnerung 15 Min. vor Börsenschluss (App offen; bei geschlossener App schickt der Alarm-Worker sie) */
+  function checkReminder() {
+    var mk = marketsOpen(), done = {};
+    try { done = JSON.parse(localStorage.getItem(REM_KEY) || '{}'); } catch (e) {}
+    var fire = function (reg, label, inWin) {
+      var k = reg + ':' + mk.day;
+      if (!inWin || done[k]) return;
+      var mine = positions().filter(function (p) { return !p.sold && region(p.t) === reg; }).map(function (p) { return p.t; });
+      var log = localDay(mk.day).log.filter(function (x) { return x.dir !== 'down' && region(x.t) === reg; }).map(function (x) { return x.t; });
+      var list = mine.length ? mine : log.filter(function (t, i) { return log.indexOf(t) === i; });
+      if (!list.length) return;
+      done[k] = 1;
+      try { localStorage.setItem(REM_KEY, JSON.stringify(done)); } catch (e) {}
+      if (srv.sub) return;                           // Push vom Worker kommt sowieso
+      sysNotify('⏰ ' + label + ' schließt in 15 Min.', (mine.length ? 'Deine Positionen: ' : 'Heute gemeldet: ') + list.slice(0, 6).join(', ') + ' – verkaufen?');
+    };
+    fire('eu', 'Xetra', mk.euWk && mk.beHm >= 17 * 60 + 15 && mk.beHm < 17 * 60 + 30);
+    fire('us', 'US-Börse', mk.usWk && mk.nyHm >= 15 * 60 + 45 && mk.nyHm < 16 * 60);
+  }
+
+  function sysNotify(title, body) {
+    if (window.App.UI) window.App.UI.toast(title);
+    if (srv.sub || !('Notification' in window) || Notification.permission !== 'granted' || !('serviceWorker' in navigator)) return;
+    navigator.serviceWorker.ready.then(function (reg) {
+      reg.showNotification(title, { body: body, tag: 'mom-' + Date.now(), icon: './icons/icon-192.png', badge: './icons/icon-192.png', data: { url: './#/rising' } });
+    }).catch(function () {});
+  }
+
+  /* =====================================================================================================
+   * Signal-Bilanz: Kurs beim Alarm -> Schlusskurs desselben Tages (wie „kaufen beim Alarm, abends verkaufen“)
+   * ===================================================================================================== */
+  function fee() { var v = 0.1; try { v = Number(localStorage.getItem(FEE_KEY) || '0.1'); } catch (e) {} return isFinite(v) ? v : 0.1; }
+  function journal() { try { return JSON.parse(localStorage.getItem(JOUR_KEY) || '[]'); } catch (e) { return []; } }
+  function saveJournal(j) { try { localStorage.setItem(JOUR_KEY, JSON.stringify(j.slice(0, 600))); } catch (e) {} }
+  /** Steigende Alarme (App und Worker) einmal je Aktie und Tag festhalten – der erste Alarm zählt */
+  function recordSignals(list) {
+    if (!list || !list.length) return;
+    var j = journal(), have = {};
+    j.forEach(function (e) { have[e.t + '|' + e.day] = 1; });
+    var mk = marketsOpen(), added = false;
+    list.forEach(function (s) {
+      if (s.dir === 'down' || !s.px || !s.at) return;
+      var day = region(s.t) === 'us' ? tzParts('America/New_York', new Date(s.at)).date : tzParts('Europe/Berlin', new Date(s.at)).date;
+      if (have[s.t + '|' + day]) return;
+      have[s.t + '|' + day] = 1;
+      j.unshift({ t: s.t, n: s.n, day: day, at: s.at, px: s.px, stop: s.stop || null, kind: s.kind });
+      added = true;
+    });
+    if (added) saveJournal(j);
+  }
+  /** Schlusskurse für abgeschlossene Tage nachtragen */
+  function settleJournal() {
+    var j = journal(), mk = marketsOpen();
+    var open = j.filter(function (e) {
+      if (e.exit) return false;
+      var reg = region(e.t), today = reg === 'us' ? mk.nyDay : mk.day;
+      if (e.day < today) return true;
+      return e.day === today && (reg === 'us' ? mk.nyHm >= 16 * 60 + 5 : mk.beHm >= 17 * 60 + 40);   // Börse heute schon zu
+    });
+    if (!open.length) return Promise.resolve(false);
+    var tickers = {};
+    open.forEach(function (e) { tickers[e.t] = 1; });
+    return Promise.all(Object.keys(tickers).slice(0, 40).map(function (t) {
+      return fetch(PROXY + '/?ticker=' + encodeURIComponent(t) + '&interval=1d&range=1mo&t=' + Date.now()).then(function (r) { return r.json(); })
+        .then(function (d) {
+          var res = d && d.chart && d.chart.result && d.chart.result[0];
+          if (!res) return;
+          var off = (res.meta && res.meta.gmtoffset) || 0, ts = res.timestamp || [], c = (res.indicators.quote[0] || {}).close || [];
+          var byDay = {};
+          for (var i = 0; i < ts.length; i++) if (c[i] > 0) byDay[new Date((ts[i] + off) * 1000).toISOString().slice(0, 10)] = c[i];
+          j.forEach(function (e) { if (e.t === t && !e.exit && byDay[e.day]) { e.exit = byDay[e.day]; e.ret = (e.exit / e.px - 1) * 100; } });
+        }).catch(function () {});
+    })).then(function () { saveJournal(j); return true; });
+  }
+  function journalStats() {
+    var f = fee() * 2, done = journal().filter(function (e) { return e.exit; });
+    var n = done.length, wins = 0, sum = 0;
+    done.forEach(function (e) { var r = e.ret - f; sum += r; if (r > 0) wins++; });
+    return { n: n, open: journal().length - n, hit: n ? wins / n * 100 : null, avg: n ? sum / n : null, sum: sum, list: journal().slice(0, 25) };
+  }
+
+  /* =====================================================================================================
+   * Rückblick-Test: Regel auf 5-Minuten-Kursen der letzten 60 Tage durchspielen
+   * Kauf beim ersten steigenden Signal des Tages (+ Verzögerung), Verkauf zum Schlusskurs oder am Stop.
+   * ===================================================================================================== */
+  var THRESH = [0.5, 0.75, 1, 1.5, 2];
+  var bt = { running: false, cancel: false, done: 0, total: 0 };
+  function btState() { try { return JSON.parse(localStorage.getItem(BT_KEY) || 'null'); } catch (e) { return null; } }
+
+  /** Ein Ticker: Trades je Schwelle */
+  function simulate(res, opt) {
+    var off = (res.meta && res.meta.gmtoffset) || 0, ts = res.timestamp || [], cl = ((res.indicators || {}).quote || [{}])[0].close || [];
+    var days = [], cur = null, key = null;
+    for (var i = 0; i < ts.length; i++) {
+      if (!(cl[i] > 0)) continue;
+      var k = new Date((ts[i] + off) * 1000).toISOString().slice(0, 10);
+      if (k !== key) { cur = { day: k, c: [], last: ts[i] }; days.push(cur); key = k; }
+      cur.c.push(cl[i]); cur.last = ts[i];
+    }
+    var nowS = Date.now() / 1000;
+    if (days.length && nowS - days[days.length - 1].last < 3600) days.pop();   // heute noch nicht fertig
+    var out = THRESH.map(function () { return []; }), base = [];
+    for (var d = 1; d < days.length; d++) {
+      var pts = days[d].c, prev = days[d - 1].c[days[d - 1].c.length - 1], n = pts.length;
+      if (n < 20 || !(prev > 0)) continue;
+      var close = pts[n - 1];
+      // Vergleich: jeden Tag 30 Min. nach Börsenstart kaufen
+      base.push((close / pts[6] - 1) * 100);
+      var sx = 0, sy = 0, sxy = 0, sxx = 0, entered = THRESH.map(function () { return false; });
+      for (var j = 0; j < n; j++) {
+        sx += j; sy += pts[j]; sxy += j * pts[j]; sxx += j * j;
+        if (j < 6) continue;
+        var m = j + 1, den = m * sxx - sx * sx;
+        if (!den) continue;
+        var slope = (m * sxy - sx * sy) / den, icpt = (sy - slope * sx) / m, line = icpt + slope * j, p = pts[j];
+        if (!(slope > 0 && p >= line && p > prev)) continue;
+        var r15 = (p / pts[j - 3] - 1) * 100, r30 = (p / pts[j - 6] - 1) * 100;
+        for (var q = 0; q < THRESH.length; q++) {
+          if (entered[q] || !(r15 >= THRESH[q] || r30 >= THRESH[q] * 1.5)) continue;
+          entered[q] = true;
+          var e = j + opt.delay;
+          if (e >= n - 1) continue;
+          var entry = pts[e], stopPx = null;
+          if (opt.stop === 'signal') stopPx = Math.min.apply(null, pts.slice(Math.max(0, j - 6), j)) * 0.998;
+          else if (opt.stop > 0) stopPx = entry * (1 - opt.stop / 100);
+          if (stopPx && entry <= stopPx) continue;            // bei Einstieg schon unter dem Stop: kein Trade
+          var exit = close;
+          if (stopPx) for (var z = e + 1; z < n; z++) if (pts[z] <= stopPx) { exit = pts[z]; break; }
+          out[q].push((exit / entry - 1) * 100);
+        }
+      }
+    }
+    return { trades: out, base: base, days: Math.max(0, days.length - 1) };
+  }
+
+  function runBacktest(opt, onProgress) {
+    if (bt.running) return Promise.resolve(null);
+    bt.running = true; bt.cancel = false; bt.done = 0;
+    return window.App.Data.getUniverse().then(function (uni) {
+      uni = (uni || []).filter(function (u) { return u && u.ticker && u.sector !== 'ETF'; });
+      var list;
+      if (opt.seg === 'watchlist') { var wl = window.App.Data.getWatchlist(); list = uni.filter(function (u) { return wl.indexOf(u.ticker) !== -1; }); }
+      else if (opt.seg === 'dax') list = uni.filter(function (u) { return (u.indices || []).indexOf('DAX') !== -1; });
+      else if (opt.seg === 'sp100') list = uni.filter(function (u) { return region(u.ticker) === 'us'; }).sort(function (a, b) { return (b.marketCap || 0) - (a.marketCap || 0); }).slice(0, 100);
+      else { var nTop = opt.seg === 'top100' ? 100 : 50; list = uni.slice().sort(function (a, b) { return (b.marketCap || 0) - (a.marketCap || 0); }).slice(0, nTop); }
+      bt.total = list.length;
+      var agg = THRESH.map(function () { return []; }), base = [], ok = 0, fail = 0, days = 0, idx = 0;
+      function worker() {
+        if (bt.cancel || idx >= list.length) return Promise.resolve();
+        var u = list[idx++];
+        return fetch(PROXY + '/?ticker=' + encodeURIComponent(u.ticker) + '&interval=5m&range=60d&t=' + Date.now())
+          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+          .then(function (d) {
+            var res = d && d.chart && d.chart.result && d.chart.result[0];
+            if (!res) throw new Error('leer');
+            var sim = simulate(res, opt);
+            sim.trades.forEach(function (arr, q) { arr.forEach(function (x) { agg[q].push(x); }); });
+            sim.base.forEach(function (x) { base.push(x); });
+            days = Math.max(days, sim.days); ok++;
+          }).catch(function () { fail++; })
+          .then(function () { bt.done++; if (onProgress) onProgress(bt.done, bt.total); return worker(); });
+      }
+      return Promise.all([worker(), worker(), worker(), worker()]).then(function () {
+        var f = opt.fee * 2;
+        var stat = function (arr) {
+          var n = arr.length, w = 0, sum = 0, best = -Infinity, worst = Infinity;
+          arr.forEach(function (x) { var r = x - f; sum += r; if (r > 0) w++; best = Math.max(best, r); worst = Math.min(worst, r); });
+          return { n: n, hit: n ? w / n * 100 : null, avg: n ? sum / n : null, sum: sum, best: n ? best : null, worst: n ? worst : null };
+        };
+        var result = { at: new Date().toISOString(), opt: opt, ok: ok, fail: fail, stocks: list.length, days: days, cancelled: bt.cancel,
+          rows: THRESH.map(function (t, q) { var st = stat(agg[q]); st.th = t; return st; }), base: stat(base) };
+        // Beste Schwelle: höchster Ø-Gewinn je Trade bei mindestens 20 Trades
+        var cand = result.rows.filter(function (r) { return r.n >= 20; }).sort(function (a, b) { return b.avg - a.avg; });
+        result.best = cand.length ? cand[0].th : null;
+        try { localStorage.setItem(BT_KEY, JSON.stringify(result)); } catch (e) {}
+        return result;
+      });
+    }).then(function (r) { bt.running = false; return r; }, function (e) { bt.running = false; throw e; });
+  }
+
+  /* ---------- Push bei geschlossener App: eigener Cloudflare-Worker (workers/alarm-worker.js) ---------- */
+  var URL_KEY = 'alarm_worker_url_v1', TSYNC_KEY = 'alarm_tickers_sync_v1';
+  var DEFAULT_URL = 'https://aktien-alarme.spamispam018.workers.dev';
+  var srv = { data: null, err: null, sub: null, loadedAt: 0 };
+
+  function workerUrl() { try { return (localStorage.getItem(URL_KEY) || DEFAULT_URL).replace(/\/+$/, ''); } catch (e) { return DEFAULT_URL; } }
+  function appKey() { try { return localStorage.getItem('app_gh_key') || ''; } catch (e) { return ''; } }
+  /** Adresse auch für den Service Worker ablegen (der kann localStorage nicht lesen) */
+  function shareUrlWithSw() {
+    if (!('caches' in window)) return;
+    caches.open('alarm-cfg').then(function (c) { return c.put('./__alarm_url', new Response(workerUrl())); }).catch(function () {});
+  }
+  function api(path, body) {
+    return fetch(workerUrl() + path, {
+      method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: Object.assign({ 'X-App-Key': appKey() }, body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) {
+      return r.json().catch(function () { return {}; }).then(function (j) {
+        if (!r.ok) { var e = new Error(j.error || ('HTTP ' + r.status)); e.status = r.status; e.setup = j.setup; throw e; }
+        return j;
+      });
+    });
+  }
+  function pushSupported() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
+  function currentSub() {
+    if (!pushSupported()) return Promise.resolve(null);
+    return navigator.serviceWorker.ready.then(function (reg) { return reg.pushManager.getSubscription(); }).catch(function () { return null; });
+  }
+  function urlB64(x) {
+    var pad = '='.repeat((4 - x.length % 4) % 4), b = atob((x + pad).replace(/-/g, '+').replace(/_/g, '/')), a = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) a[i] = b.charCodeAt(i);
+    return a;
+  }
+  function tickerList() {
+    return window.App.Data.getUniverse().then(function (uni) {
+      return (uni || []).filter(function (u) { return u && u.ticker; }).map(function (u) { return { t: u.ticker, n: String(u.name || u.ticker).slice(0, 40), e: u.sector === 'ETF' ? 1 : 0 }; });
+    });
+  }
+  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, enabled: true }; }
+
+  function enablePush() {
+    if (!pushSupported()) return Promise.reject(new Error('Dieses Gerät kann keine Push-Nachrichten empfangen. Tipp: App über „Zum Startbildschirm hinzufügen“ installieren.'));
+    shareUrlWithSw();
+    return Notification.requestPermission().then(function (perm) {
+      if (perm !== 'granted') throw new Error('Benachrichtigungen sind für die App nicht erlaubt (Android › Einstellungen › Apps › Benachrichtigungen).');
+      return api('/key');
+    }).then(function (k) {
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription().then(function (old) {
+          // Gehört eine alte Anmeldung zu einem anderen Schlüssel, neu anmelden
+          if (old) return old.unsubscribe().then(function () { return null; });
+          return null;
+        }).then(function () {
+          return reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: urlB64(k.publicKey) });
+        });
+      });
+    }).then(function (sub) {
+      return tickerList().then(function (tl) {
+        return api('/subscribe', { subscription: sub.toJSON(), tickers: tl, cfg: serverCfg() });
+      });
+    }).then(function (r) { try { localStorage.setItem(TSYNC_KEY, String(Date.now())); } catch (e) {} return r; });
+  }
+  function disablePush() {
+    return currentSub().then(function (sub) {
+      if (!sub) return null;
+      var ep = sub.endpoint;
+      return sub.unsubscribe().then(function () { return api('/unsubscribe', { endpoint: ep }).catch(function () {}); });
+    });
+  }
+  /** Stand vom Worker holen; einmal am Tag die Tickerliste schicken */
+  function loadServer() {
+    return Promise.all([api('/latest').then(function (d) { srv.err = null; return d; }).catch(function (e) { srv.err = e; return null; }), currentSub()])
+      .then(function (r) {
+        srv.data = r[0]; srv.sub = r[1]; srv.loadedAt = Date.now();
+        if (srv.data && srv.data.today) recordSignals(srv.data.today);
+        // Stop-Treffer, die der Worker bei geschlossener App festgestellt hat, übernehmen
+        if (srv.data && Array.isArray(srv.data.positions)) {
+          var mine = positions(), ch = false;
+          srv.data.positions.forEach(function (sp) { mine.forEach(function (p) { if (p.t === sp.t && sp.stopHit && !p.stopHit) { p.stopHit = sp.stopHit; p.hitPx = sp.hitPx; ch = true; } }); });
+          if (ch) { try { localStorage.setItem(POS_KEY, JSON.stringify({ day: todayKey(), list: mine })); } catch (e) {} }
+        }
+        var last = 0;
+        try { last = Number(localStorage.getItem(TSYNC_KEY) || 0); } catch (e) {}
+        if (srv.sub && srv.data && (Date.now() - last > 86400000 || !srv.data.tickers)) {
+          tickerList().then(function (tl) { return api('/tickers', { tickers: tl }); })
+            .then(function () { try { localStorage.setItem(TSYNC_KEY, String(Date.now())); } catch (e) {} }).catch(function () {});
+        }
+        if (srv.sub) shareUrlWithSw();
+      });
+  }
+  function pushCfg() { if (srv.sub) api('/cfg', serverCfg()).catch(function () {}); }
+
   /* ---------- Seite „Letzte 5 Min.“ ---------- */
   var risingEl = null, risingTimer = null, progTimer = null, wasBusy = false;
   function refreshPage() { if (risingEl && document.body.contains(risingEl) && location.hash.indexOf('#/rising') === 0) renderRising(risingEl); }
 
+
+  function money(v) { return v == null ? '–' : pct(v); }
+  function positionsHtml(sigByT) {
+    var list = positions();
+    var rows = list.map(function (p) {
+      var lp = sigByT[p.t] && sigByT[p.t].px, now = lp ? (lp / p.entry - 1) * 100 : null;
+      var state = p.sold ? 'verkauft' : p.stopHit ? '🛑 Stop erreicht (' + window.App.Format.number(p.hitPx, 2) + ')' : 'offen';
+      return '<div class="mom-row mom-pos' + (p.sold ? ' sold' : '') + '" data-mom-t="' + esc(p.t) + '" role="button" tabindex="0">' +
+        '<div class="mom-l"><div class="mom-top"><span class="ticker-badge">' + esc(p.t) + '</span><span class="mom-name">' + esc(p.n || '') + '</span></div>' +
+        '<div class="mom-sub">Kauf ' + window.App.Format.number(p.entry, 2) + ' um ' + esc(time(p.at)) + ' Uhr · Stop ' + window.App.Format.number(p.stop, 2) + ' · ' + state + '</div>' +
+        '<div class="mom-stop">' + (p.sold ? '<button type="button" class="mom-buy" data-mom-del="' + esc(p.t) + '">Entfernen</button>' :
+          '<button type="button" class="mom-buy" data-mom-sell="' + esc(p.t) + '">Verkauft</button> <button type="button" class="mom-buy ghost" data-mom-stop="' + esc(p.t) + '">Stop ändern</button>') + '</div></div>' +
+        '<div class="mom-r">' + (now != null ? '<div class="mom-r15' + (now < 0 ? ' dn' : '') + '">' + pct(now) + '<small>seit Kauf</small></div>' : '') + '</div></div>';
+    }).join('');
+    return '<div class="card" id="rising-pos"><div class="card-header-dotted"><span class="card-title">Meine Positionen heute</span><span class="sector-label">' + list.filter(function (p) { return !p.sold; }).length + '</span></div>' +
+      (rows || '<div style="font-size:.78rem;color:var(--text-dim);padding:8px 0;line-height:1.5;">Noch nichts gekauft. Tippe bei einem steigenden Alarm auf <b>Gekauft</b>: Dann wacht die App (und mit Push auch der Alarm-Worker) über deinen Stop und erinnert dich 15 Min. vor Börsenschluss ans Verkaufen.</div>') +
+      '<div style="font-size:.68rem;color:var(--text-dim);margin-top:6px;line-height:1.5;">Erinnerung: Xetra um 17:15 Uhr, USA um 21:45 Uhr (15:45 New York). Positionen gelten nur heute.</div></div>';
+  }
+
+  function bilanzHtml() {
+    var st = journalStats(), f = fee();
+    var rows = st.list.map(function (e) {
+      var net = e.exit ? e.ret - 2 * f : null;
+      return '<div class="mom-jr"><span class="ticker-badge">' + esc(e.t) + '</span><span class="mom-jd">' + esc(e.day.slice(8, 10) + '.' + e.day.slice(5, 7) + '. ' + time(e.at)) + '</span>' +
+        '<span class="mom-jp">' + window.App.Format.number(e.px, 2) + ' → ' + (e.exit ? window.App.Format.number(e.exit, 2) : 'offen') + '</span>' +
+        '<span class="mom-jn ' + (net == null ? '' : net >= 0 ? 'up' : 'dn') + '">' + (net == null ? '' : pct(net)) + '</span></div>';
+    }).join('');
+    return '<div class="card" id="rising-bilanz"><div class="card-header-dotted"><span class="card-title">Signal-Bilanz</span><span class="sector-label">' + st.n + '</span></div>' +
+      '<div style="font-size:.74rem;color:var(--text-dim);line-height:1.5;margin-bottom:8px;">Was wäre passiert, wenn du bei jedem ersten steigenden Alarm des Tages gekauft und zum Schlusskurs verkauft hättest? Abzüglich ' + String(f).replace('.', ',') + ' % Gebühren je Kauf und Verkauf.</div>' +
+      '<div class="mom-stats">' +
+        '<div><b>' + st.n + '</b><small>abgeschlossen</small></div>' +
+        '<div><b>' + (st.hit == null ? '–' : Math.round(st.hit) + ' %') + '</b><small>im Plus</small></div>' +
+        '<div><b class="' + (st.avg == null ? '' : st.avg >= 0 ? 'up' : 'dn') + '">' + money(st.avg) + '</b><small>Ø je Trade</small></div>' +
+        '<div><b class="' + (st.sum >= 0 ? 'up' : 'dn') + '">' + (st.n ? pct(st.sum) : '–') + '</b><small>Summe</small></div></div>' +
+      (st.n < 20 ? '<div style="font-size:.7rem;color:var(--tag-yellow);margin:6px 0;">Noch zu wenige Trades für eine Aussage – der Rückblick-Test unten liefert sofort mehr.</div>' : '') +
+      (rows || '<div style="font-size:.78rem;color:var(--text-dim);padding:6px 0;">Noch keine Alarme festgehalten.</div>') +
+      (st.open ? '<div style="font-size:.68rem;color:var(--text-dim);margin-top:6px;">' + st.open + ' noch offen – der Schlusskurs wird nach Börsenschluss nachgetragen.</div>' : '') +
+      '<div class="mom-fee"><b>Gebühr je Kauf bzw. Verkauf</b><small>Inkl. Spread. Neobroker ca. 0,05–0,1 %, Filialbank eher 0,25 % oder mehr. Gilt auch für den Rückblick-Test.</small>' +
+        '<div class="mom-chips">' + [0, 0.05, 0.1, 0.25].map(function (v) { return '<button type="button" class="chip-btn' + (Math.abs(f - v) < 0.001 ? ' active' : '') + '" data-mom-fee="' + v + '">' + String(v).replace('.', ',') + ' %</button>'; }).join('') + '</div></div>' +
+    '</div>';
+  }
+
+  var btOpt = null;
+  function btOptions() {
+    if (btOpt) return btOpt;
+    var last = btState();
+    btOpt = (last && last.opt) || { seg: 'top50', delay: 0, stop: 0, fee: fee() };
+    return btOpt;
+  }
+  function backtestHtml(cfg) {
+    var o = btOptions(), r = btState();
+    var seg = [['watchlist', 'Watchlist'], ['top50', 'Top 50'], ['top100', 'Top 100'], ['dax', 'DAX'], ['sp100', 'USA Top 100']];
+    var dl = [[0, 'sofort'], [3, '15 Min. später']];
+    var sp = [[0, 'ohne'], [1, '−1 %'], [2, '−2 %'], [3, '−3 %'], ['signal', 'Signal-Stop']];
+    var chips = function (key, arr) {
+      return '<div class="mom-chips">' + arr.map(function (a) { return '<button type="button" class="chip-btn' + (String(o[key]) === String(a[0]) ? ' active' : '') + '" data-bt-' + key + '="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>';
+    };
+    var table = '';
+    if (r && r.rows) {
+      table = '<div style="font-size:.7rem;color:var(--text-dim);margin:10px 0 6px;">Stand ' + esc(new Date(r.at).toLocaleDateString('de-DE')) + ' · ' + r.ok + ' von ' + r.stocks + ' Aktien · ' + r.days + ' Handelstage' + (r.cancelled ? ' · abgebrochen' : '') +
+        ' · ' + esc((seg.filter(function (x) { return x[0] === r.opt.seg; })[0] || [0, ''])[1]) + ', Einstieg ' + (r.opt.delay ? '15 Min. später' : 'sofort') + ', Stop ' + (r.opt.stop === 'signal' ? 'Signal' : r.opt.stop ? '−' + r.opt.stop + ' %' : 'ohne') + ', Gebühr ' + String(r.opt.fee).replace('.', ',') + ' %</div>' +
+        '<table class="mom-bt"><thead><tr><th>Schwelle</th><th>Trades</th><th>im Plus</th><th>Ø netto</th><th>Summe</th></tr></thead><tbody>' +
+        r.rows.map(function (x) {
+          var cur = Math.abs(x.th - cfg.minRise) < 0.01, best = r.best != null && Math.abs(x.th - r.best) < 0.01;
+          return '<tr class="' + (best ? 'best' : '') + '"><td>' + String(x.th).replace('.', ',') + ' %' + (cur ? ' •' : '') + (best ? ' ★' : '') + '</td><td>' + x.n + '</td><td>' + (x.hit == null ? '–' : Math.round(x.hit) + ' %') + '</td>' +
+            '<td class="' + (x.avg == null ? '' : x.avg >= 0 ? 'up' : 'dn') + '">' + money(x.avg) + '</td><td class="' + (x.sum >= 0 ? 'up' : 'dn') + '">' + (x.n ? pct(x.sum) : '–') + '</td></tr>';
+        }).join('') +
+        '<tr class="base"><td>Vergleich*</td><td>' + r.base.n + '</td><td>' + (r.base.hit == null ? '–' : Math.round(r.base.hit) + ' %') + '</td><td class="' + (r.base.avg >= 0 ? 'up' : 'dn') + '">' + money(r.base.avg) + '</td><td></td></tr>' +
+        '</tbody></table>' +
+        '<div style="font-size:.66rem;color:var(--text-dim);line-height:1.5;margin-top:6px;">• = deine Einstellung · ★ = bester Ø-Gewinn je Trade (mind. 20 Trades) · *Vergleich: jeden Tag 30 Min. nach Börsenstart kaufen, egal ob Signal. Liegt die Regel nicht klar darüber, bringt das Signal nichts.</div>' +
+        (r.best != null && Math.abs(r.best - cfg.minRise) > 0.01 ? '<div class="mom-actions"><button type="button" class="chip-btn active" id="bt-apply">Schwelle ' + String(r.best).replace('.', ',') + ' % übernehmen</button></div>' : '') +
+        (r.best != null && r.rows.filter(function (x) { return x.th === r.best; })[0].avg <= 0 ? '<div style="font-size:.72rem;color:var(--tag-yellow);margin-top:6px;">Auch die beste Schwelle war nach Gebühren im Minus – mit diesen Einstellungen hätte die Regel kein Geld verdient.</div>' : '');
+    }
+    return '<div class="card" id="rising-bt"><div class="card-header-dotted"><span class="card-title">Rückblick-Test (60 Tage)</span></div>' +
+      '<div style="font-size:.74rem;color:var(--text-dim);line-height:1.5;margin-bottom:8px;">Spielt unsere Regel auf den 5-Minuten-Kursen der letzten 60 Handelstage durch: Kauf beim ersten steigenden Signal des Tages, Verkauf zum Schlusskurs (oder am Stop). Für jede Mindestbewegung getrennt.</div>' +
+      '<div class="mom-lbl">Aktien</div>' + chips('seg', seg) +
+      '<div class="mom-lbl">Einstieg</div>' + chips('delay', dl) +
+      '<div class="mom-lbl">Stop</div>' + chips('stop', sp) +
+      '<div class="mom-actions"><button type="button" class="chip-btn active" id="bt-run">' + (bt.running ? 'Läuft… ' + bt.done + ' / ' + bt.total + ' (tippen = abbrechen)' : '▶ Test starten') + '</button></div>' +
+      '<div style="height:4px;background:var(--bg-tertiary);border-radius:2px;margin-top:10px;overflow:hidden;' + (bt.running ? '' : 'display:none;') + '"><div id="bt-fill" style="height:100%;width:' + (bt.total ? Math.round(bt.done / bt.total * 100) : 0) + '%;background:var(--accent-purple-light, #818cf8);"></div></div>' +
+      table +
+      '<div style="font-size:.66rem;color:var(--text-dim);line-height:1.5;margin-top:8px;">Gebühr wie in der Signal-Bilanz. Yahoo liefert 5-Min.-Kurse nur für 60 Tage; Ergebnisse der Vergangenheit sind keine Garantie. Dauert bei 50 Aktien etwa 1 Minute.</div></div>';
+  }
+  var held = {};
   function sigRow(s, showTime) {
-    var bo = String(s.kind || '').indexOf('Ausbruch') === 0;
+    var dn = s.dir === 'down';
+    var bo = /^(Ausbruch|Durchbruch)/.test(String(s.kind || ''));
     return '<div class="mom-row" data-mom-t="' + esc(s.t) + '" role="button" tabindex="0">' +
       '<div class="mom-l"><div class="mom-top"><span class="ticker-badge">' + esc(s.t) + '</span><span class="mom-name">' + esc(s.n || '') + '</span></div>' +
-        '<div class="mom-sub">' + (showTime && s.at ? esc(time(s.at)) + ' Uhr · ' : '') + '<span class="mom-kind' + (bo ? ' bo' : '') + '">' + esc(s.kind || '') + '</span>' +
-        (s.nr ? ' · ' + s.nr + '. Meldung heute' : '') + '</div></div>' +
-      '<div class="mom-r"><div class="mom-r15">' + pct(s.r15) + '<small>15 Min.</small></div><div class="mom-day">Tag ' + pct(s.day) + '</div></div></div>';
+        '<div class="mom-sub">' + (showTime && s.at ? esc(time(s.at)) + ' Uhr · ' : '') + '<span class="mom-kind' + (bo ? (dn ? ' bd' : ' bo') : '') + '">' + (showTime ? (dn ? '📉 ' : '📈 ') : '') + esc(s.kind || '') + '</span>' +
+        (s.nr ? ' · ' + s.nr + '. Meldung heute' : '') + '</div>' +
+        (!dn && s.stop ? '<div class="mom-stop">Stop-Vorschlag ' + window.App.Format.number(s.stop, 2) + ' (' + pct(s.stopPct != null ? s.stopPct : (s.stop / s.px - 1) * 100) + ')' +
+          (held[s.t] ? ' · <b>gekauft</b>' : ' · <button type="button" class="mom-buy" data-mom-buy="' + esc(s.t) + '" data-mom-at="' + esc(s.at || '') + '">Gekauft</button>') + '</div>' : '') +
+      '</div>' +
+      '<div class="mom-r"><div class="mom-r15' + (dn ? ' dn' : '') + '">' + pct(s.r15) + '<small>15 Min.</small></div><div class="mom-day">Tag ' + pct(s.day) + '</div></div></div>';
   }
 
   function initRising() {
@@ -169,9 +601,12 @@ window.App.Momentum = (function () {
     risingEl = c;
     clearInterval(risingTimer);
     renderRising(c);
+    loadServer().then(function () { if (!isBusy()) renderRising(c); });
     risingTimer = setInterval(function () {
       if (!document.body.contains(c) || location.hash.indexOf('#/rising') !== 0) { clearInterval(risingTimer); return; }
-      if (!document.hidden && !isBusy()) renderRising(c);      // während des Ladens nicht neu aufbauen
+      if (document.hidden || isBusy() || bt.running) return;   // während des Ladens nicht neu aufbauen
+      if (Date.now() - srv.loadedAt > 55000) loadServer().then(function () { if (!isBusy()) renderRising(c); });
+      else renderRising(c);
     }, 30000);
     // Fortschritt live anzeigen – Elemente jedes Mal neu suchen, damit ein Neuaufbau nichts einfriert
     clearInterval(progTimer);
@@ -187,6 +622,11 @@ window.App.Momentum = (function () {
       } else if (wasBusy) {
         renderRising(c);                                         // fertig: Ergebnis zeigen
       }
+      if (bt.running) {
+        var bb = c.querySelector('#bt-run'), bf = c.querySelector('#bt-fill');
+        if (bb) bb.textContent = 'Läuft… ' + bt.done + ' / ' + bt.total + ' (tippen = abbrechen)';
+        if (bf && bt.total) bf.style.width = Math.round(bt.done / bt.total * 100) + '%';
+      }
       wasBusy = busy;
     }, 400);
   }
@@ -196,23 +636,57 @@ window.App.Momentum = (function () {
     return auto.running || !!(L && L.getProgress().running);
   }
 
+  function pushHtml() {
+    var on = !!srv.sub, d = srv.data, e = srv.err, sl = d && d.latest;
+    var st;
+    if (e) st = e.setup ? 'Alarm-Worker ist da, aber der KV-Speicher ALARM fehlt (Schritt 2 der Anleitung).' :
+      e.status === 401 ? 'App-Passwort fehlt oder ist falsch (Menü ⋮ › Sync & Passwort).' :
+      'Alarm-Worker nicht erreichbar – eingerichtet? Anleitung oben in workers/alarm-worker.js.';
+    else if (d) st = (on ? 'An' : 'Aus') + ' · ' + d.devices + (d.devices === 1 ? ' Gerät' : ' Geräte') + ' · ' + (d.tickers || 0) + ' Aktien bekannt' +
+      (sl && sl.at ? ' · zuletzt geprüft ' + time(sl.at) + ' Uhr' + (sl.ok != null ? ' (' + sl.ok + ' Kurse)' : '') : ' · noch keine Prüfung');
+    else st = 'Wird geladen…';
+    return '<div class="mom-set" style="margin-top:8px;border-top:1px dashed var(--border-color);"><div><b>Push bei geschlossener App</b><small>' + esc(st) + '</small></div>' +
+        '<button type="button" class="ui-switch' + (on ? ' on' : '') + '" id="mom-push" role="switch" aria-checked="' + on + '" aria-label="Push an/aus"></button></div>' +
+      (sl && sl.errors && sl.errors.length ? '<div style="font-size:.68rem;color:var(--bearish);margin-top:4px;">Worker-Hinweis: ' + esc(sl.errors[0]) + '</div>' : '') +
+      '<div class="mom-actions"><button type="button" class="chip-btn" id="mom-test">Test-Nachricht</button><button type="button" class="chip-btn" id="mom-srv-run">Worker jetzt prüfen lassen</button></div>' +
+      '<details style="margin-top:8px;"><summary style="font-size:.72rem;color:var(--text-dim);cursor:pointer;">Adresse des Alarm-Workers</summary>' +
+        '<div style="display:flex;gap:6px;margin-top:6px;"><input id="mom-url" class="form-input" style="flex:1;min-width:0;font-size:.78rem;" value="' + esc(workerUrl()) + '" inputmode="url" autocomplete="off" spellcheck="false">' +
+        '<button type="button" class="chip-btn" id="mom-url-save">Speichern</button></div></details>';
+  }
+
   function renderRising(c) {
-    var ls = auto.lastScan, mk = marketsOpen(), on = autoOn(), cfg = localCfg();
+    var mk = marketsOpen(), on = autoOn(), cfg = localCfg();
+    var ls = auto.lastScan, sl = srv.data && srv.data.latest;
+    // Jüngste Prüfung zeigen: App selbst oder Alarm-Worker (läuft auch bei geschlossener App)
+    if (sl && sl.at && Array.isArray(sl.signals) && (!ls || sl.at > ls.at)) ls = { at: sl.at, ok: sl.ok, signals: sl.signals, falls: sl.falls || [], closed: sl.closed, from: 'Worker' };
     var L = window.App.Live, pr = L ? L.getProgress() : {};
     var age = ls ? Math.round((Date.now() - new Date(ls.at).getTime()) / 60000) : null;
     var list = ls ? (ls.signals || []) : [];
+    var falls = ls ? (ls.falls || []) : [];
     var busy = auto.running || pr.running;
     var next = on && auto.lastRun ? Math.max(0, Math.round((auto.lastRun + INTERVAL - Date.now()) / 60000)) : null;
     var status = busy ? 'Lädt gerade… ' + (pr.done || 0) + ' / ' + (pr.total || 0) :
       !on ? 'Aus – nur auf Knopfdruck' :
       (!mk.eu && !mk.us ? 'Wartet auf die Handelszeit (Europa ab 9:15, USA ab 15:45 Uhr)' : 'An' + (next != null ? ' · nächste Prüfung in ' + (next || 'unter 1') + ' Min.' : ''));
-    var sub = ls ? 'Stand ' + time(ls.at) + ' Uhr' + (age != null ? ' (vor ' + (age < 1 ? 'unter 1' : age) + ' Min.)' : '') + ' · ' + (ls.ok || 0) + ' Kurse geladen' : 'Noch keine Prüfung';
+    var sub = ls ? (ls.from ? 'Alarm-Worker · ' : '') + 'Stand ' + time(ls.at) + ' Uhr' + (age != null ? ' (vor ' + (age < 1 ? 'unter 1' : age) + ' Min.)' : '') + ' · ' + (ls.ok || 0) + ' Kurse geladen' : 'Noch keine Prüfung';
     var day = localDay(mk.day);
+    // Heute gemeldet: App + Worker zusammen, doppelte (gleiche Aktie, Richtung, Minute) nur einmal
+    var seen = {}, merged = [];
+    day.log.concat((srv.data && srv.data.today) || []).forEach(function (x) {
+      var k = x.t + '|' + (x.dir || 'up') + '|' + String(x.at || '').slice(0, 16);
+      if (!seen[k]) { seen[k] = 1; merged.push(x); }
+    });
+    merged.sort(function (a, b) { return String(b.at || '') < String(a.at || '') ? -1 : 1; });
+    day = { day: day.day, counts: day.counts, log: merged };
     var rises = [0.5, 0.75, 1, 1.5, 2];
+    held = {};
+    positions().forEach(function (p) { held[p.t] = 1; });
+    var sigByT = {};
+    day.log.slice().reverse().concat(list).forEach(function (x) { if (x.dir !== 'down') sigByT[x.t] = x; });
 
     var html = '<div class="view-container">' +
       '<div class="page-head"><div><h2 style="font-size:1.25rem;font-weight:700;margin-bottom:4px;">Letzte 5 Minuten</h2>' +
-      '<div style="font-size:.78rem;color:var(--text-dim);line-height:1.45;">Genau die Aktien, die bei der jüngsten Prüfung nach unseren Regeln gestiegen sind. Die Kurse werden wie bei „Kurse neu laden“ geholt.</div></div></div>' +
+      '<div style="font-size:.78rem;color:var(--text-dim);line-height:1.45;">Genau die Aktien, die bei der jüngsten Prüfung nach unseren Regeln gestiegen oder gefallen sind. Die Kurse werden wie bei „Kurse neu laden“ geholt.</div></div></div>' +
 
       '<div class="card" id="rising-card"><div class="card-header-dotted"><span class="card-title">Gestiegen in den letzten 5 Minuten</span><span class="sector-label">' + list.length + '</span></div>' +
         '<div style="font-size:.72rem;color:var(--text-dim);margin-bottom:6px;">' + esc(sub) + '</div>' +
@@ -225,22 +699,35 @@ window.App.Momentum = (function () {
           '<div id="rising-bar-fill" style="height:100%;width:' + (busy && pr.total ? Math.round(pr.done / pr.total * 100) : 0) + '%;background:var(--accent-purple-light, #818cf8);transition:width .2s;"></div></div>' +
       '</div>' +
 
+      '<div class="card" id="falling-card"><div class="card-header-dotted"><span class="card-title">Gefallen in den letzten 5 Minuten</span><span class="sector-label">' + falls.length + '</span></div>' +
+        '<div style="font-size:.72rem;color:var(--text-dim);margin-bottom:6px;">' + esc(sub) + '</div>' +
+        (falls.length ? falls.map(function (s) { return sigRow(s, false); }).join('') :
+          '<div class="state-box" style="padding:14px 6px;"><p style="font-size:.8rem;">' + (ls ? (ls.falls ? 'Bei der letzten Prüfung ist keine Aktie nach unseren Regeln gefallen.' : 'Fallende Kurse werden ab der nächsten Prüfung erkannt.') : 'Noch keine Prüfung.') + '</p></div>') +
+      '</div>' +
+
+      positionsHtml(sigByT) +
+
       '<div class="card" id="rising-set"><div class="card-header-dotted"><span class="card-title">Einstellungen</span></div>' +
         '<div class="mom-set"><div><b>Alle 5 Min. automatisch</b><small>Wie „Kurse neu laden“, solange die App offen ist. ' + esc(status) + '</small></div>' +
           '<button type="button" class="ui-switch' + (on ? ' on' : '') + '" id="mom-auto" role="switch" aria-checked="' + on + '" aria-label="Automatisch laden an/aus"></button></div>' +
-        '<div style="font-size:.78rem;font-weight:700;margin:12px 0 6px;">Mindestanstieg in 15 Minuten</div>' +
+        '<div class="mom-set"><div><b>Fallende Kurse melden</b><small>Auch eine Meldung (📉), wenn eine Aktie schnell im fallenden Tageskanal sinkt. Angezeigt werden sie immer.</small></div>' +
+          '<button type="button" class="ui-switch' + (cfg.notifyDown ? ' on' : '') + '" id="mom-down" role="switch" aria-checked="' + !!cfg.notifyDown + '" aria-label="Fallende Kurse melden an/aus"></button></div>' +
+        '<div style="font-size:.78rem;font-weight:700;margin:12px 0 6px;">Mindestbewegung in 15 Minuten (steigend und fallend)</div>' +
         '<div class="mom-chips">' + rises.map(function (r) {
           return '<button type="button" class="chip-btn' + (Math.abs(cfg.minRise - r) < 0.01 ? ' active' : '') + '" data-mom-rise="' + r + '">' + String(r).replace('.', ',') + ' %</button>';
         }).join('') + '</div>' +
-        '<div style="font-size:.7rem;color:var(--text-dim);line-height:1.5;margin-top:6px;">Kleiner = früher, aber mehr Fehlsignale. Höchstens ' + cfg.maxPerDay + ' Meldungen je Aktie und Tag, frühestens ' + cfg.gapMin + ' Min. nach der letzten und nur bei neuem Hoch.</div>' +
+        '<div style="font-size:.7rem;color:var(--text-dim);line-height:1.5;margin-top:6px;">Kleiner = früher, aber mehr Fehlsignale. Höchstens ' + cfg.maxPerDay + ' Meldungen je Aktie, Richtung und Tag, frühestens ' + cfg.gapMin + ' Min. nach der letzten und nur bei neuem Hoch bzw. Tief.</div>' +
+        pushHtml() +
       '</div>' +
 
       '<div class="card" id="rising-today"><div class="card-header-dotted"><span class="card-title">Heute gemeldet</span><span class="sector-label">' + day.log.length + '</span></div>' +
         (day.log.length ? day.log.map(function (s) { return sigRow(s, true); }).join('') :
           '<div style="font-size:.78rem;color:var(--text-dim);padding:8px 0;">Heute noch keine Meldungen.</div>') +
       '</div>' +
+      bilanzHtml() +
+      backtestHtml(cfg) +
 
-      '<div style="font-size:.66rem;color:var(--text-dim);line-height:1.5;margin:4px 2px 0;">So wird erkannt: Kurs steigt in ~15 Min. um den Mindestanstieg (oder in ~30 Min. um das 1,5-Fache), die Trendlinie des Tages (5-Min.-Kurse seit Börsenstart) zeigt nach oben, der Kurs liegt auf oder über ihr und der Tag ist im Plus. Deutlich über dem Kanal = „Ausbruch“. Ein Lauf lädt alle Aktien einzeln und dauert 1–2 Minuten. Kurse von Yahoo, teils bis 15 Min. verzögert. Wer steigenden Kursen hinterherkauft, erwischt oft das Hoch – setze dir vor dem Einstieg einen Stop. Keine Anlageberatung.</div>' +
+      '<div style="font-size:.66rem;color:var(--text-dim);line-height:1.5;margin:4px 2px 0;">So wird erkannt: Kurs steigt in ~15 Min. um die Mindestbewegung (oder in ~30 Min. um das 1,5-Fache), die Trendlinie des Tages (5-Min.-Kurse seit Börsenstart) zeigt nach oben, der Kurs liegt auf oder über ihr und der Tag ist im Plus. Deutlich über dem Kanal = „Ausbruch“. Fallend genau gespiegelt: schneller Rückgang, Trendlinie nach unten, Kurs auf oder unter ihr, Tag im Minus; deutlich darunter = „Durchbruch“. Ein Lauf lädt alle Aktien einzeln und dauert 1–2 Minuten. Kurse von Yahoo, teils bis 15 Min. verzögert. Wer steigenden Kursen hinterherkauft, erwischt oft das Hoch – setze dir vor dem Einstieg einen Stop. Keine Anlageberatung.</div>' +
     '</div>';
     c.innerHTML = html;
 
@@ -248,11 +735,83 @@ window.App.Momentum = (function () {
     if (UI.foldCards) UI.foldCards(c, [
       { id: 'mk-rising', title: 'Gestiegen in den letzten 5 Minuten', defaultOpen: true, desc: 'Aktien der jüngsten Prüfung',
         summary: function () { return list.length ? list.length + (list.length === 1 ? ' Aktie' : ' Aktien') + ': ' + list.slice(0, 5).map(function (s) { return s.t; }).join(', ') + ' · ' + time(ls.at) + ' Uhr' : (ls ? 'Keine Aktie gestiegen · ' + time(ls.at) + ' Uhr' : 'Noch keine Prüfung'); } },
-      { id: 'mk-rising-set', title: 'Einstellungen', desc: 'Automatik und Mindestanstieg',
-        summary: function () { return (on ? 'Alle 5 Min. an' : 'Automatik aus') + ' · Mindestanstieg ' + String(cfg.minRise).replace('.', ',') + ' %'; } },
+      { id: 'mk-falling', title: 'Gefallen in den letzten 5 Minuten', defaultOpen: true, desc: 'Aktien der jüngsten Prüfung',
+        summary: function () { return falls.length ? falls.length + (falls.length === 1 ? ' Aktie' : ' Aktien') + ': ' + falls.slice(0, 5).map(function (s) { return s.t; }).join(', ') + ' · ' + time(ls.at) + ' Uhr' : (ls ? 'Keine Aktie gefallen · ' + time(ls.at) + ' Uhr' : 'Noch keine Prüfung'); } },
+      { id: 'mk-rising-pos', title: 'Meine Positionen heute', defaultOpen: true, desc: 'Gekaufte Aktien mit Stop',
+        summary: function () { var l = positions().filter(function (p) { return !p.sold; }); return l.length ? l.length + ' offen: ' + l.map(function (p) { return p.t + (p.stopHit ? ' 🛑' : ''); }).join(', ') : 'Keine offene Position'; } },
+      { id: 'mk-rising-set', title: 'Einstellungen', desc: 'Automatik und Mindestbewegung',
+        summary: function () { return (srv.sub ? 'Push an · ' : '') + (on ? 'Alle 5 Min. an' : 'Automatik aus') + ' · Mindestbewegung ' + String(cfg.minRise).replace('.', ',') + ' %' + (cfg.notifyDown ? '' : ' · fallende ohne Meldung'); } },
       { id: 'mk-rising-today', title: 'Heute gemeldet', desc: 'Alle Meldungen von heute',
-        summary: function () { return day.log.length ? day.log.length + ' Meldungen · zuletzt ' + day.log[0].t + ' um ' + time(day.log[0].at) + ' Uhr' : 'Heute noch keine Meldungen'; } }
+        summary: function () { return day.log.length ? day.log.length + (day.log.length === 1 ? ' Meldung' : ' Meldungen') + ' · zuletzt ' + day.log[0].t + ' um ' + time(day.log[0].at) + ' Uhr' : 'Heute noch keine Meldungen'; } },
+      { id: 'mk-rising-bilanz', title: 'Signal-Bilanz', desc: 'Alarm-Kurs gegen Schlusskurs',
+        summary: function () { var st = journalStats(); return st.n ? st.n + ' Trades · ' + Math.round(st.hit) + ' % im Plus · Ø ' + pct(st.avg) + ' netto' : 'Noch keine abgeschlossenen Alarme'; },
+        onOpen: function () { settleJournal().then(function (ch) { if (ch) refreshPage(); }); } },
+      { id: 'mk-rising-bt', title: 'Rückblick-Test', desc: 'Regel auf 60 Tagen durchspielen',
+        summary: function () { var r = btState(); if (!r || !r.rows) return 'Noch nicht getestet'; var b = r.rows.filter(function (x) { return x.th === r.best; })[0]; return b ? 'Beste Schwelle ' + String(b.th).replace('.', ',') + ' %: Ø ' + pct(b.avg) + ' je Trade, ' + Math.round(b.hit) + ' % im Plus' : 'Zu wenige Trades'; } }
     ]);
+    // Schlusskurse für die Bilanz still nachtragen (max. alle 10 Min.)
+    if (Date.now() - (renderRising.settled || 0) > 600000) { renderRising.settled = Date.now(); settleJournal().then(function (ch) { if (ch) refreshPage(); }); }
+
+    var stopEv = function (b, fn) { b.onclick = function (e) { e.stopPropagation(); fn(); }; b.onkeydown = function (e) { e.stopPropagation(); }; };
+    c.querySelectorAll('[data-mom-buy]').forEach(function (b) {
+      stopEv(b, function () {
+        var t = b.getAttribute('data-mom-buy'), sg = sigByT[t];
+        if (!sg) return;
+        buy(sg);
+        UI.toast(t + ' gekauft zu ' + window.App.Format.number(sg.px, 2) + ' · Stop ' + window.App.Format.number(sg.stop || sg.px * 0.98, 2));
+        renderRising(c);
+      });
+    });
+    c.querySelectorAll('[data-mom-sell]').forEach(function (b) { stopEv(b, function () { sell(b.getAttribute('data-mom-sell')); renderRising(c); }); });
+    c.querySelectorAll('[data-mom-del]').forEach(function (b) { stopEv(b, function () { removePos(b.getAttribute('data-mom-del')); renderRising(c); }); });
+    c.querySelectorAll('[data-mom-stop]').forEach(function (b) {
+      stopEv(b, function () {
+        var t = b.getAttribute('data-mom-stop'), list = positions(), p = list.filter(function (x) { return x.t === t; })[0];
+        if (!p) return;
+        var opts = [1, 2, 3, 5].map(function (q) { return { label: '−' + q + ' % vom Kauf', v: p.entry * (1 - q / 100) }; });
+        opts.unshift({ label: 'Auf Einstand (Kaufkurs)', v: p.entry });
+        UI.openSheet('<div style="padding:4px 16px 18px;"><div style="font-weight:700;font-size:1rem;margin-bottom:4px;">Stop für ' + esc(t) + '</div>' +
+          '<div style="font-size:.76rem;color:var(--text-dim);margin-bottom:10px;">Kauf ' + window.App.Format.number(p.entry, 2) + ' · aktuell ' + window.App.Format.number(p.stop, 2) + '</div>' +
+          opts.map(function (o, i) { return '<button type="button" class="ui-action-item" data-sv="' + i + '"><span class="ui-action-label">' + o.label + '</span><span class="ui-action-desc">' + window.App.Format.number(o.v, 2) + '</span></button>'; }).join('') +
+          '<div style="display:flex;gap:8px;margin-top:10px;"><input id="sv-in" inputmode="decimal" class="search-input" style="flex:1;" placeholder="Eigener Kurs, z. B. ' + window.App.Format.number(p.stop, 2) + '"><button type="button" class="chip-btn active" id="sv-ok">Setzen</button></div></div>',
+          function (root) {
+            var set = function (n) { if (!(n > 0)) return; p.stop = n; p.stopHit = null; savePositions(list); UI.closeSheet(); renderRising(c); };
+            root.querySelectorAll('[data-sv]').forEach(function (x) { x.onclick = function () { set(opts[Number(x.getAttribute('data-sv'))].v); }; });
+            root.querySelector('#sv-ok').onclick = function () { var raw = String(root.querySelector('#sv-in').value).trim(); set(Number(raw.indexOf(',') !== -1 ? raw.replace(/\./g, '').replace(',', '.') : raw)); };
+          });
+      });
+    });
+    c.querySelectorAll('[data-mom-fee]').forEach(function (b) {
+      b.onclick = function () { try { localStorage.setItem(FEE_KEY, b.getAttribute('data-mom-fee')); } catch (e) {} btOptions().fee = Number(b.getAttribute('data-mom-fee')); renderRising(c); };
+    });
+    ['seg', 'delay', 'stop'].forEach(function (k) {
+      c.querySelectorAll('[data-bt-' + k + ']').forEach(function (b) {
+        b.onclick = function () {
+          if (bt.running) return;
+          var v = b.getAttribute('data-bt-' + k);
+          btOptions()[k] = k === 'seg' || v === 'signal' ? v : Number(v);
+          renderRising(c);
+        };
+      });
+    });
+    var btb = c.querySelector('#bt-run');
+    if (btb) btb.onclick = function () {
+      if (bt.running) { bt.cancel = true; UI.toast('Test wird abgebrochen…'); return; }
+      var o = btOptions(); o.fee = fee();
+      if (o.seg === 'watchlist' && !(window.App.Data.getWatchlist() || []).length) { UI.toast('Watchlist ist leer'); return; }
+      runBacktest(o).then(function (r) {
+        if (r) UI.toast(r.ok ? 'Test fertig: ' + r.ok + ' Aktien, ' + r.days + ' Tage' : 'Keine Kurse bekommen – später erneut versuchen');
+        renderRising(c);
+      }).catch(function (e) { UI.toast('Test fehlgeschlagen: ' + (e.message || e)); renderRising(c); });
+      renderRising(c);
+    };
+    var bta = c.querySelector('#bt-apply');
+    if (bta) bta.onclick = function () {
+      var r = btState(), cf = localCfg();
+      cf.minRise = r.best; saveCfg(cf); pushCfg();
+      UI.toast('Mindestbewegung jetzt ' + String(r.best).replace('.', ',') + ' %');
+      renderRising(c);
+    };
 
     c.querySelectorAll('[data-mom-t]').forEach(function (el) {
       el.onclick = function () { UI.openStock(el.getAttribute('data-mom-t'), 'chart'); };
@@ -272,11 +831,48 @@ window.App.Momentum = (function () {
     c.querySelectorAll('[data-mom-rise]').forEach(function (b) {
       b.onclick = function () {
         var v = Number(b.getAttribute('data-mom-rise')), lc = localCfg();
-        lc.minRise = v; saveCfg(lc);
-        UI.toast('Mindestanstieg: ' + String(v).replace('.', ',') + ' %');
+        lc.minRise = v; saveCfg(lc); pushCfg();
+        UI.toast('Mindestbewegung: ' + String(v).replace('.', ',') + ' %');
         renderRising(c);
       };
     });
+    var dn = c.querySelector('#mom-down');
+    if (dn) dn.onclick = function () {
+      var lc = localCfg(); lc.notifyDown = !lc.notifyDown; saveCfg(lc); pushCfg();
+      UI.toast(lc.notifyDown ? 'Fallende Kurse werden gemeldet' : 'Fallende Kurse nur anzeigen');
+      renderRising(c);
+    };
+    var err = function (e) { UI.toast(e.status === 401 ? 'App-Passwort fehlt: Menü ⋮ › Sync & Passwort' : (e.message || 'Fehler')); };
+    var pb = c.querySelector('#mom-push');
+    if (pb) pb.onclick = function () {
+      var was = !!srv.sub;
+      pb.disabled = true;
+      (was ? disablePush() : enablePush()).then(function () {
+        UI.toast(was ? 'Push aus' : 'Push an – Meldungen kommen auch bei geschlossener App');
+        return loadServer();
+      }).catch(err).then(function () { renderRising(c); });
+    };
+    var tb = c.querySelector('#mom-test');
+    if (tb) tb.onclick = function () {
+      api('/test', {}).then(function (r) { UI.toast(r.sent ? 'Test an ' + r.sent + (r.sent === 1 ? ' Gerät' : ' Geräte') + ' gesendet' : 'Kein Gerät angemeldet – erst „Push bei geschlossener App“ einschalten'); }).catch(err);
+    };
+    var sr = c.querySelector('#mom-srv-run');
+    if (sr) sr.onclick = function () {
+      sr.disabled = true; sr.textContent = 'Worker prüft…';
+      api('/run', {}).then(function (r) {
+        UI.toast(r.error ? r.error : (r.ok || 0) + ' Kurse geprüft · ' + (r.signals || []).length + ' steigend, ' + (r.falls || []).length + ' fallend');
+        return loadServer();
+      }).catch(err).then(function () { renderRising(c); });
+    };
+    var us = c.querySelector('#mom-url-save');
+    if (us) us.onclick = function () {
+      var v = String(c.querySelector('#mom-url').value || '').trim().replace(/\/+$/, '');
+      if (!/^https:\/\/[^\s]+$/.test(v)) { UI.toast('Bitte eine https-Adresse eingeben'); return; }
+      try { localStorage.setItem(URL_KEY, v); } catch (e) {}
+      shareUrlWithSw();
+      UI.toast('Adresse gespeichert');
+      loadServer().then(function () { renderRising(c); });
+    };
     var r = c.querySelector('#rising-run');
     if (r) r.onclick = function () {
       if (isBusy()) { if (L) L.cancel(); UI.toast('Laden wird abgebrochen…'); return; }   // nochmal tippen = abbrechen
