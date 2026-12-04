@@ -29,10 +29,10 @@ window.App.Momentum = (function () {
   function autoOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } }
   function setAuto(on) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) {} }
   function localCfg() {
-    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true };
+    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true };
     try { return Object.assign(d, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { return d; }
   }
-  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false })); } catch (e) {} }
+  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false })); } catch (e) {} }
 
   function tzParts(tz, d) {
     d = d || new Date();
@@ -51,7 +51,8 @@ window.App.Momentum = (function () {
   function marketsOpen() {
     var be = tzParts('Europe/Berlin'), ny = tzParts('America/New_York');
     var wk = function (p) { return p.wd !== 'Sat' && p.wd !== 'Sun'; };
-    return { eu: wk(be) && be.hm >= 9 * 60 + 15 && be.hm <= 17 * 60 + 35, us: wk(ny) && ny.hm >= 9 * 60 + 45 && ny.hm <= 16 * 60, day: be.date, nyDay: ny.date,
+    return { eu: wk(be) && be.hm >= 9 * 60 + 15 && be.hm <= 17 * 60 + 35, us: wk(ny) && ny.hm >= 9 * 60 + 45 && ny.hm <= 16 * 60,
+      usPre: wk(ny) && ny.hm >= 4 * 60 + 15 && ny.hm < 9 * 60 + 30, day: be.date, nyDay: ny.date,
       euStart: be.dayStart, usStart: ny.dayStart, beHm: be.hm, nyHm: ny.hm, euWk: wk(be), usWk: wk(ny) };
   }
 
@@ -115,6 +116,8 @@ window.App.Momentum = (function () {
         var found = [];
         Object.keys(series).forEach(function (t) {
           if (etf[t]) return;
+          var rg = region(t);
+          if ((mk.eu || mk.us || mk.usPre) && !((rg === 'eu' && mk.eu) || (rg === 'us' && mk.us))) return;   // Kurse von gestern nicht zeigen
           var sg = signalOf(t, series[t], cfg, mk);
           if (sg) { sg.n = names[t] || t; found.push(sg); }
         });
@@ -134,7 +137,7 @@ window.App.Momentum = (function () {
         });
         day.log = fresh.concat(day.log).slice(0, 150);
         try { localStorage.setItem(LDAY_KEY, JSON.stringify(day)); } catch (e) {}
-        auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok,
+        auto.lastScan = { at: new Date().toISOString(), scanned: Object.keys(series).length, total: pr.total, ok: pr.ok, fail: pr.fail || 0, cancelled: !!pr.cancelled,
           signals: found.filter(function (x) { return x.dir === 'up'; }).slice(0, 40),
           falls: found.filter(function (x) { return x.dir === 'down'; }).slice(0, 40),
           closed: !mk.eu && !mk.us };
@@ -313,24 +316,29 @@ window.App.Momentum = (function () {
   /** Ein Ticker: Trades je Schwelle */
   function simulate(res, opt) {
     var off = (res.meta && res.meta.gmtoffset) || 0, ts = res.timestamp || [], cl = ((res.indicators || {}).quote || [{}])[0].close || [];
+    var pre = opt.sess === 'pre';
+    // Tage in Börsen-Ortszeit; regulär = ab Börsenstart (USA 9:30–16:00), vorbörslich = 4:15–9:30 New York
     var days = [], cur = null, key = null;
     for (var i = 0; i < ts.length; i++) {
       if (!(cl[i] > 0)) continue;
-      var k = new Date((ts[i] + off) * 1000).toISOString().slice(0, 10);
-      if (k !== key) { cur = { day: k, c: [], last: ts[i] }; days.push(cur); key = k; }
-      cur.c.push(cl[i]); cur.last = ts[i];
+      var lt = ts[i] + off, k = new Date(lt * 1000).toISOString().slice(0, 10), mi = Math.floor((lt % 86400) / 60);
+      var isPre = pre && mi >= 255 && mi < 570, isReg = !pre || (mi >= 570 && mi < 960);
+      if (!isPre && !isReg) continue;
+      if (k !== key) { cur = { day: k, p: [], c: [], last: ts[i] }; days.push(cur); key = k; }
+      (isPre ? cur.p : cur.c).push(cl[i]); cur.last = ts[i];
     }
     var nowS = Date.now() / 1000;
     if (days.length && nowS - days[days.length - 1].last < 3600) days.pop();   // heute noch nicht fertig
     var out = THRESH.map(function () { return []; }), base = [];
     for (var d = 1; d < days.length; d++) {
-      var pts = days[d].c, prev = days[d - 1].c[days[d - 1].c.length - 1], n = pts.length;
-      if (n < 20 || !(prev > 0)) continue;
+      var reg = days[d].c, pc = days[d - 1].c, prev = pc[pc.length - 1];
+      if (reg.length < 20 || !(prev > 0) || (pre && days[d].p.length < 10)) continue;
+      var pts = pre ? days[d].p.concat(reg) : reg, n = pts.length, scanEnd = pre ? days[d].p.length : n;
       var close = pts[n - 1];
       // Vergleich: jeden Tag 30 Min. nach Börsenstart kaufen
-      base.push((close / pts[6] - 1) * 100);
+      base.push((close / reg[6] - 1) * 100);
       var sx = 0, sy = 0, sxy = 0, sxx = 0, entered = THRESH.map(function () { return false; });
-      for (var j = 0; j < n; j++) {
+      for (var j = 0; j < scanEnd; j++) {
         sx += j; sy += pts[j]; sxy += j * pts[j]; sxx += j * j;
         if (j < 6) continue;
         var m = j + 1, den = m * sxx - sx * sx;
@@ -366,12 +374,13 @@ window.App.Momentum = (function () {
       else if (opt.seg === 'dax') list = uni.filter(function (u) { return (u.indices || []).indexOf('DAX') !== -1; });
       else if (opt.seg === 'sp100') list = uni.filter(function (u) { return region(u.ticker) === 'us'; }).sort(function (a, b) { return (b.marketCap || 0) - (a.marketCap || 0); }).slice(0, 100);
       else { var nTop = opt.seg === 'top100' ? 100 : 50; list = uni.slice().sort(function (a, b) { return (b.marketCap || 0) - (a.marketCap || 0); }).slice(0, nTop); }
+      if (opt.sess === 'pre') list = list.filter(function (u) { return region(u.ticker) === 'us'; });
       bt.total = list.length;
       var agg = THRESH.map(function () { return []; }), base = [], ok = 0, fail = 0, days = 0, idx = 0;
       function worker() {
         if (bt.cancel || idx >= list.length) return Promise.resolve();
         var u = list[idx++];
-        return fetch(PROXY + '/?ticker=' + encodeURIComponent(u.ticker) + '&interval=5m&range=60d&t=' + Date.now())
+        return fetch(PROXY + '/?ticker=' + encodeURIComponent(u.ticker) + '&interval=5m&range=60d' + (opt.sess === 'pre' ? '&includePrePost=true' : '') + '&t=' + Date.now())
           .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
           .then(function (d) {
             var res = d && d.chart && d.chart.result && d.chart.result[0];
@@ -440,7 +449,7 @@ window.App.Momentum = (function () {
       return (uni || []).filter(function (u) { return u && u.ticker; }).map(function (u) { return { t: u.ticker, n: String(u.name || u.ticker).slice(0, 40), e: u.sector === 'ETF' ? 1 : 0 }; });
     });
   }
-  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, enabled: true }; }
+  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, enabled: true }; }
 
   function enablePush() {
     if (!pushSupported()) return Promise.reject(new Error('Dieses Gerät kann keine Push-Nachrichten empfangen. Tipp: App über „Zum Startbildschirm hinzufügen“ installieren.'));
@@ -545,12 +554,14 @@ window.App.Momentum = (function () {
     if (btOpt) return btOpt;
     var last = btState();
     btOpt = (last && last.opt) || { seg: 'top50', delay: 0, stop: 0, fee: fee() };
+    if (!btOpt.sess) btOpt.sess = 'reg';
     return btOpt;
   }
   function backtestHtml(cfg) {
     var o = btOptions(), r = btState();
     var seg = [['watchlist', 'Watchlist'], ['top50', 'Top 50'], ['top100', 'Top 100'], ['dax', 'DAX'], ['sp100', 'USA Top 100']];
     var dl = [[0, 'sofort'], [3, '15 Min. später']];
+    var ss = [['reg', 'regulär'], ['pre', 'USA vorbörslich']];
     var sp = [[0, 'ohne'], [1, '−1 %'], [2, '−2 %'], [3, '−3 %'], ['signal', 'Signal-Stop']];
     var chips = function (key, arr) {
       return '<div class="mom-chips">' + arr.map(function (a) { return '<button type="button" class="chip-btn' + (String(o[key]) === String(a[0]) ? ' active' : '') + '" data-bt-' + key + '="' + a[0] + '">' + a[1] + '</button>'; }).join('') + '</div>';
@@ -558,7 +569,7 @@ window.App.Momentum = (function () {
     var table = '';
     if (r && r.rows) {
       table = '<div style="font-size:.7rem;color:var(--text-dim);margin:10px 0 6px;">Stand ' + esc(new Date(r.at).toLocaleDateString('de-DE')) + ' · ' + r.ok + ' von ' + r.stocks + ' Aktien · ' + r.days + ' Handelstage' + (r.cancelled ? ' · abgebrochen' : '') +
-        ' · ' + esc((seg.filter(function (x) { return x[0] === r.opt.seg; })[0] || [0, ''])[1]) + ', Einstieg ' + (r.opt.delay ? '15 Min. später' : 'sofort') + ', Stop ' + (r.opt.stop === 'signal' ? 'Signal' : r.opt.stop ? '−' + r.opt.stop + ' %' : 'ohne') + ', Gebühr ' + String(r.opt.fee).replace('.', ',') + ' %</div>' +
+        ' · ' + esc((seg.filter(function (x) { return x[0] === r.opt.seg; })[0] || [0, ''])[1]) + (r.opt.sess === 'pre' ? ', vorbörslich' : '') + ', Einstieg ' + (r.opt.delay ? '15 Min. später' : 'sofort') + ', Stop ' + (r.opt.stop === 'signal' ? 'Signal' : r.opt.stop ? '−' + r.opt.stop + ' %' : 'ohne') + ', Gebühr ' + String(r.opt.fee).replace('.', ',') + ' %</div>' +
         '<table class="mom-bt"><thead><tr><th>Schwelle</th><th>Trades</th><th>im Plus</th><th>Ø netto</th><th>Summe</th></tr></thead><tbody>' +
         r.rows.map(function (x) {
           var cur = Math.abs(x.th - cfg.minRise) < 0.01, best = r.best != null && Math.abs(x.th - r.best) < 0.01;
@@ -574,6 +585,8 @@ window.App.Momentum = (function () {
     return '<div class="card" id="rising-bt"><div class="card-header-dotted"><span class="card-title">Rückblick-Test (60 Tage)</span></div>' +
       '<div style="font-size:.74rem;color:var(--text-dim);line-height:1.5;margin-bottom:8px;">Spielt unsere Regel auf den 5-Minuten-Kursen der letzten 60 Handelstage durch: Kauf beim ersten steigenden Signal des Tages, Verkauf zum Schlusskurs (oder am Stop). Für jede Mindestbewegung getrennt.</div>' +
       '<div class="mom-lbl">Aktien</div>' + chips('seg', seg) +
+      '<div class="mom-lbl">Handelszeit</div>' + chips('sess', ss) +
+      (o.sess === 'pre' ? '<div style="font-size:.68rem;color:var(--text-dim);margin-top:4px;">Nur US-Aktien der Auswahl: Signal zwischen 10:15 und 15:30 Uhr, Verkauf zum US-Schlusskurs (22 Uhr). Vergleiche mit „regulär“ und Auswahl „USA Top 100“.</div>' : '') +
       '<div class="mom-lbl">Einstieg</div>' + chips('delay', dl) +
       '<div class="mom-lbl">Stop</div>' + chips('stop', sp) +
       '<div class="mom-actions"><button type="button" class="chip-btn active" id="bt-run">' + (bt.running ? 'Läuft… ' + bt.done + ' / ' + bt.total + ' (tippen = abbrechen)' : '▶ Test starten') + '</button></div>' +
@@ -584,7 +597,7 @@ window.App.Momentum = (function () {
   var held = {};
   function sigRow(s, showTime) {
     var dn = s.dir === 'down';
-    var bo = /^(Ausbruch|Durchbruch)/.test(String(s.kind || ''));
+    var bo = /^(Vorbörslich · )?(Ausbruch|Durchbruch)/.test(String(s.kind || ''));
     return '<div class="mom-row" data-mom-t="' + esc(s.t) + '" role="button" tabindex="0">' +
       '<div class="mom-l"><div class="mom-top"><span class="ticker-badge">' + esc(s.t) + '</span><span class="mom-name">' + esc(s.n || '') + '</span></div>' +
         '<div class="mom-sub">' + (showTime && s.at ? esc(time(s.at)) + ' Uhr · ' : '') + '<span class="mom-kind' + (bo ? (dn ? ' bd' : ' bo') : '') + '">' + (showTime ? (dn ? '📉 ' : '📈 ') : '') + esc(s.kind || '') + '</span>' +
@@ -658,17 +671,27 @@ window.App.Momentum = (function () {
     var mk = marketsOpen(), on = autoOn(), cfg = localCfg();
     var ls = auto.lastScan, sl = srv.data && srv.data.latest;
     // Jüngste Prüfung zeigen: App selbst oder Alarm-Worker (läuft auch bei geschlossener App)
-    if (sl && sl.at && Array.isArray(sl.signals) && (!ls || sl.at > ls.at)) ls = { at: sl.at, ok: sl.ok, signals: sl.signals, falls: sl.falls || [], closed: sl.closed, from: 'Worker' };
+    if (sl && sl.at && Array.isArray(sl.signals) && (!ls || sl.at > ls.at)) ls = { at: sl.at, ok: sl.ok, total: sl.requested, fail: sl.requested && sl.ok < sl.requested ? sl.requested - sl.ok : 0, signals: sl.signals, falls: sl.falls || [], closed: sl.closed, from: 'Worker' };
     var L = window.App.Live, pr = L ? L.getProgress() : {};
     var age = ls ? Math.round((Date.now() - new Date(ls.at).getTime()) / 60000) : null;
     var list = ls ? (ls.signals || []) : [];
     var falls = ls ? (ls.falls || []) : [];
+    // US vorbörslich kann nur der Alarm-Worker (die App lädt reguläre Kurse): seine Treffer dazunehmen
+    if (!ls || !ls.from) {
+      var preAge = sl && sl.at ? Date.now() - new Date(sl.at).getTime() : Infinity;
+      if (preAge < 12 * 60000) {
+        var have = {};
+        list.concat(falls).forEach(function (x) { have[x.t] = 1; });
+        list = list.concat((sl.signals || []).filter(function (x) { return x.pre && !have[x.t]; }));
+        falls = falls.concat((sl.falls || []).filter(function (x) { return x.pre && !have[x.t]; }));
+      }
+    }
     var busy = auto.running || pr.running;
     var next = on && auto.lastRun ? Math.max(0, Math.round((auto.lastRun + INTERVAL - Date.now()) / 60000)) : null;
     var status = busy ? 'Lädt gerade… ' + (pr.done || 0) + ' / ' + (pr.total || 0) :
       !on ? 'Aus – nur auf Knopfdruck' :
-      (!mk.eu && !mk.us ? 'Wartet auf die Handelszeit (Europa ab 9:15, USA ab 15:45 Uhr)' : 'An' + (next != null ? ' · nächste Prüfung in ' + (next || 'unter 1') + ' Min.' : ''));
-    var sub = ls ? (ls.from ? 'Alarm-Worker · ' : '') + 'Stand ' + time(ls.at) + ' Uhr' + (age != null ? ' (vor ' + (age < 1 ? 'unter 1' : age) + ' Min.)' : '') + ' · ' + (ls.ok || 0) + ' Kurse geladen' : 'Noch keine Prüfung';
+      (!mk.eu && !mk.us ? 'Wartet auf die Handelszeit (Europa ab 9:15, USA ab 15:45 Uhr' + (cfg.usPre !== false ? ', vorbörslich per Alarm-Worker ab 10:15 Uhr' : '') + ')' : 'An' + (next != null ? ' · nächste Prüfung in ' + (next || 'unter 1') + ' Min.' : ''));
+    var sub = ls ? (ls.from ? 'Alarm-Worker · ' : '') + 'Stand ' + time(ls.at) + ' Uhr' + (age != null ? ' (vor ' + (age < 1 ? 'unter 1' : age) + ' Min.)' : '') + ' · ' + (ls.ok || 0) + (ls.total ? ' von ' + ls.total : '') + ' Kurse geladen' + (ls.fail ? ' · ' + ls.fail + ' Fehler' : '') + (ls.cancelled ? ' · abgebrochen' : '') : 'Noch keine Prüfung';
     var day = localDay(mk.day);
     // Heute gemeldet: App + Worker zusammen, doppelte (gleiche Aktie, Richtung, Minute) nur einmal
     var seen = {}, merged = [];
@@ -712,6 +735,8 @@ window.App.Momentum = (function () {
           '<button type="button" class="ui-switch' + (on ? ' on' : '') + '" id="mom-auto" role="switch" aria-checked="' + on + '" aria-label="Automatisch laden an/aus"></button></div>' +
         '<div class="mom-set"><div><b>Fallende Kurse melden</b><small>Auch eine Meldung (📉), wenn eine Aktie schnell im fallenden Tageskanal sinkt. Angezeigt werden sie immer.</small></div>' +
           '<button type="button" class="ui-switch' + (cfg.notifyDown ? ' on' : '') + '" id="mom-down" role="switch" aria-checked="' + !!cfg.notifyDown + '" aria-label="Fallende Kurse melden an/aus"></button></div>' +
+        '<div class="mom-set"><div><b>US-Aktien vorbörslich melden</b><small>10:15–15:30 Uhr (4:15–9:30 New York), z. B. für Trade Republic. Weniger Umsatz, mehr Fehlsignale, breitere Spreads. Prüft nur der Alarm-Worker.</small></div>' +
+          '<button type="button" class="ui-switch' + (cfg.usPre !== false ? ' on' : '') + '" id="mom-pre" role="switch" aria-checked="' + (cfg.usPre !== false) + '" aria-label="US vorbörslich an/aus"></button></div>' +
         '<div style="font-size:.78rem;font-weight:700;margin:12px 0 6px;">Mindestbewegung in 15 Minuten (steigend und fallend)</div>' +
         '<div class="mom-chips">' + rises.map(function (r) {
           return '<button type="button" class="chip-btn' + (Math.abs(cfg.minRise - r) < 0.01 ? ' active' : '') + '" data-mom-rise="' + r + '">' + String(r).replace('.', ',') + ' %</button>';
@@ -727,7 +752,7 @@ window.App.Momentum = (function () {
       bilanzHtml() +
       backtestHtml(cfg) +
 
-      '<div style="font-size:.66rem;color:var(--text-dim);line-height:1.5;margin:4px 2px 0;">So wird erkannt: Kurs steigt in ~15 Min. um die Mindestbewegung (oder in ~30 Min. um das 1,5-Fache), die Trendlinie des Tages (5-Min.-Kurse seit Börsenstart) zeigt nach oben, der Kurs liegt auf oder über ihr und der Tag ist im Plus. Deutlich über dem Kanal = „Ausbruch“. Fallend genau gespiegelt: schneller Rückgang, Trendlinie nach unten, Kurs auf oder unter ihr, Tag im Minus; deutlich darunter = „Durchbruch“. Ein Lauf lädt alle Aktien einzeln und dauert 1–2 Minuten. Kurse von Yahoo, teils bis 15 Min. verzögert. Wer steigenden Kursen hinterherkauft, erwischt oft das Hoch – setze dir vor dem Einstieg einen Stop. Keine Anlageberatung.</div>' +
+      '<div style="font-size:.66rem;color:var(--text-dim);line-height:1.5;margin:4px 2px 0;">So wird erkannt: Kurs steigt in ~15 Min. um die Mindestbewegung (oder in ~30 Min. um das 1,5-Fache), die Trendlinie des Tages (5-Min.-Kurse seit Börsenstart) zeigt nach oben, der Kurs liegt auf oder über ihr und der Tag ist im Plus. Deutlich über dem Kanal = „Ausbruch“. Fallend genau gespiegelt: schneller Rückgang, Trendlinie nach unten, Kurs auf oder unter ihr, Tag im Minus; deutlich darunter = „Durchbruch“. US-Aktien vorbörslich (10:15–15:30 Uhr, „Vorbörslich“ im Text) erkennt nur der Alarm-Worker. Ein Lauf lädt alle Aktien einzeln und dauert 1–2 Minuten. Kurse von Yahoo, teils bis 15 Min. verzögert. Wer steigenden Kursen hinterherkauft, erwischt oft das Hoch – setze dir vor dem Einstieg einen Stop. Keine Anlageberatung.</div>' +
     '</div>';
     c.innerHTML = html;
 
@@ -740,7 +765,7 @@ window.App.Momentum = (function () {
       { id: 'mk-rising-pos', title: 'Meine Positionen heute', defaultOpen: true, desc: 'Gekaufte Aktien mit Stop',
         summary: function () { var l = positions().filter(function (p) { return !p.sold; }); return l.length ? l.length + ' offen: ' + l.map(function (p) { return p.t + (p.stopHit ? ' 🛑' : ''); }).join(', ') : 'Keine offene Position'; } },
       { id: 'mk-rising-set', title: 'Einstellungen', desc: 'Automatik und Mindestbewegung',
-        summary: function () { return (srv.sub ? 'Push an · ' : '') + (on ? 'Alle 5 Min. an' : 'Automatik aus') + ' · Mindestbewegung ' + String(cfg.minRise).replace('.', ',') + ' %' + (cfg.notifyDown ? '' : ' · fallende ohne Meldung'); } },
+        summary: function () { return (srv.sub ? 'Push an · ' : '') + (on ? 'Alle 5 Min. an' : 'Automatik aus') + ' · Mindestbewegung ' + String(cfg.minRise).replace('.', ',') + ' %' + (cfg.notifyDown ? '' : ' · fallende ohne Meldung') + (cfg.usPre !== false ? ' · USA vorbörslich' : ''); } },
       { id: 'mk-rising-today', title: 'Heute gemeldet', desc: 'Alle Meldungen von heute',
         summary: function () { return day.log.length ? day.log.length + (day.log.length === 1 ? ' Meldung' : ' Meldungen') + ' · zuletzt ' + day.log[0].t + ' um ' + time(day.log[0].at) + ' Uhr' : 'Heute noch keine Meldungen'; } },
       { id: 'mk-rising-bilanz', title: 'Signal-Bilanz', desc: 'Alarm-Kurs gegen Schlusskurs',
@@ -784,12 +809,12 @@ window.App.Momentum = (function () {
     c.querySelectorAll('[data-mom-fee]').forEach(function (b) {
       b.onclick = function () { try { localStorage.setItem(FEE_KEY, b.getAttribute('data-mom-fee')); } catch (e) {} btOptions().fee = Number(b.getAttribute('data-mom-fee')); renderRising(c); };
     });
-    ['seg', 'delay', 'stop'].forEach(function (k) {
+    ['seg', 'sess', 'delay', 'stop'].forEach(function (k) {
       c.querySelectorAll('[data-bt-' + k + ']').forEach(function (b) {
         b.onclick = function () {
           if (bt.running) return;
           var v = b.getAttribute('data-bt-' + k);
-          btOptions()[k] = k === 'seg' || v === 'signal' ? v : Number(v);
+          btOptions()[k] = k === 'seg' || k === 'sess' || v === 'signal' ? v : Number(v);
           renderRising(c);
         };
       });
@@ -799,6 +824,7 @@ window.App.Momentum = (function () {
       if (bt.running) { bt.cancel = true; UI.toast('Test wird abgebrochen…'); return; }
       var o = btOptions(); o.fee = fee();
       if (o.seg === 'watchlist' && !(window.App.Data.getWatchlist() || []).length) { UI.toast('Watchlist ist leer'); return; }
+      if (o.sess === 'pre' && o.seg === 'dax') { UI.toast('Vorbörslich gilt nur für US-Aktien – wähle z. B. „USA Top 100“'); return; }
       runBacktest(o).then(function (r) {
         if (r) UI.toast(r.ok ? 'Test fertig: ' + r.ok + ' Aktien, ' + r.days + ' Tage' : 'Keine Kurse bekommen – später erneut versuchen');
         renderRising(c);
@@ -840,6 +866,12 @@ window.App.Momentum = (function () {
     if (dn) dn.onclick = function () {
       var lc = localCfg(); lc.notifyDown = !lc.notifyDown; saveCfg(lc); pushCfg();
       UI.toast(lc.notifyDown ? 'Fallende Kurse werden gemeldet' : 'Fallende Kurse nur anzeigen');
+      renderRising(c);
+    };
+    var pre = c.querySelector('#mom-pre');
+    if (pre) pre.onclick = function () {
+      var lc = localCfg(); lc.usPre = lc.usPre === false; saveCfg(lc); pushCfg();
+      UI.toast(lc.usPre ? 'US-Aktien auch vorbörslich' : 'US-Aktien erst ab 15:45 Uhr');
       renderRising(c);
     };
     var err = function (e) { UI.toast(e.status === 401 ? 'App-Passwort fehlt: Menü ⋮ › Sync & Passwort' : (e.message || 'Fehler')); };
