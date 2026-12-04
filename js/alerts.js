@@ -30,6 +30,53 @@ window.App.Alerts = (function () {
 
   function saveAlerts(list) {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(list)); } catch (e) {}
+    syncSoon();
+  }
+
+  /* ---------- Alarm-Worker (Cloudflare): prüft die Alarme alle 5 Min. auch bei geschlossener App und schickt Push ---------- */
+  var WORKER_DEFAULT = 'https://aktien-alarme.spamispam018.workers.dev';
+  var SYNC_KEY = 'app_alerts_synced_v1';
+  var syncTimer = null;
+  function workerUrl() { try { return (localStorage.getItem('alarm_worker_url_v1') || WORKER_DEFAULT).replace(/\/+$/, ''); } catch (e) { return WORKER_DEFAULT; } }
+  function workerApi(path, body) {
+    var key = '';
+    try { key = localStorage.getItem('app_gh_key') || ''; } catch (e) {}
+    return fetch(workerUrl() + path, {
+      method: body ? 'POST' : 'GET', cache: 'no-store',
+      headers: Object.assign({ 'X-App-Key': key }, body ? { 'Content-Type': 'application/json' } : {}),
+      body: body ? JSON.stringify(body) : undefined
+    }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+  }
+  /** Aktive Alarme an den Worker schicken (kurz gesammelt, damit mehrere Änderungen ein Aufruf sind) */
+  function syncSoon() {
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(syncToWorker, 800);
+  }
+  function syncToWorker() {
+    var list = getAlerts().filter(function (a) { return !a.triggeredAt; })
+      .map(function (a) { return { id: a.id, t: a.ticker, target: a.target, dir: a.direction }; });
+    var sig = JSON.stringify(list);
+    try { if (localStorage.getItem(SYNC_KEY) === sig) return Promise.resolve(); } catch (e) {}
+    return workerApi('/alerts', { list: list })
+      .then(function () { try { localStorage.setItem(SYNC_KEY, sig); } catch (e) {} })
+      .catch(function () {});           // Worker nicht eingerichtet: Alarme laufen weiter in der App
+  }
+  /** Vom Worker ausgelöste Alarme übernehmen (Push kam schon – hier nur Banner, keine zweite Systemmeldung) */
+  function pullFired() {
+    if (!getAlerts().some(function (a) { return !a.triggeredAt; })) return Promise.resolve([]);
+    return workerApi('/latest').then(function (d) {
+      var fired = (d && d.alertsFired) || {}, all = getAlerts(), got = [];
+      all.forEach(function (a) {
+        var f = fired[a.id];
+        if (!a.triggeredAt && f) { a.triggeredAt = f.at; a.triggerPrice = f.px; a.byWorker = true; got.push(a); }
+      });
+      if (got.length) {
+        saveAlerts(all);
+        got.forEach(showBanner);
+        if (viewHost && document.body.contains(viewHost)) initView(viewHost, true);
+      }
+      return got;
+    }).catch(function () { return []; });
   }
 
   function esc(s) {
@@ -129,9 +176,11 @@ window.App.Alerts = (function () {
     startPolling.done = true;
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') return;
+      pullFired();
       if (Date.now() - lastPoll() >= POLL_MS) checkAndNotify();
       else schedule();
     });
+    pullFired().then(syncToWorker);
     if (Date.now() - lastPoll() >= POLL_MS) checkAndNotify();
     else schedule();
   }
@@ -229,6 +278,7 @@ window.App.Alerts = (function () {
               (lp ? 'Geprüft um ' + new Date(lp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) +
                 ' · nächste Prüfung in ' + (nextIn <= 1 ? '≈1 Min.' : nextIn + ' Min.') : 'Noch nicht live geprüft')) +
             (denied ? '<br>Benachrichtigungen sind im Browser blockiert.' : '') +
+            '<br>Bei geschlossener App: Push über den Alarm-Worker (Markt › Letzte 5 Min. › Einstellungen).' +
           '</div>' +
           '<div style="display: flex; gap: 6px; flex-shrink: 0;">' +
             (canAsk ? '<button class="chip-btn" id="al-notify-btn" style="height: 34px; white-space: nowrap;">🔔 Erlauben</button>' : '') +
@@ -361,5 +411,5 @@ window.App.Alerts = (function () {
     });
   }
 
-  return { initView: initView, checkAndNotify: checkAndNotify, startPolling: startPolling, getAlerts: getAlerts };
+  return { initView: initView, checkAndNotify: checkAndNotify, startPolling: startPolling, getAlerts: getAlerts, syncToWorker: syncToWorker, pullFired: pullFired };
 })();
