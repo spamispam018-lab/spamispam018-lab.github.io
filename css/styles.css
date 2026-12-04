@@ -1724,3 +1724,4 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .mom-filter { padding: 10px 0; border-top: 1px dashed var(--border-color); }
 .mom-filter b { font-size: .8rem; }
 .mom-filter small { display: block; font-size: .68rem; color: var(--text-dim); line-height: 1.45; margin: 2px 0 6px; }
+.dt-card-body #rising-hour > .card-header-dotted, .dt-card-body #rising-watch > .card-header-dotted { display: none; }
