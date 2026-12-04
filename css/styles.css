@@ -1717,3 +1717,10 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .mom-fee { margin-top: 12px; }
 .mom-fee b { font-size: .8rem; }
 .mom-fee small { display: block; font-size: .68rem; color: var(--text-dim); margin: 2px 0 6px; }
+.mom-tags { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
+.mom-tag { font-size: .62rem; font-weight: 600; padding: 2px 7px; border-radius: 999px; background: var(--bg-tertiary); color: var(--text-dim); }
+.mom-tag.ok { color: var(--bullish); }
+.mom-tag.bad { color: var(--tag-yellow, #d97706); }
+.mom-filter { padding: 10px 0; border-top: 1px dashed var(--border-color); }
+.mom-filter b { font-size: .8rem; }
+.mom-filter small { display: block; font-size: .68rem; color: var(--text-dim); line-height: 1.45; margin: 2px 0 6px; }
