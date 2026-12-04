@@ -1686,3 +1686,34 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .mom-day { font-size: .7rem; color: var(--text-muted); margin-top: 2px; }
 .dt-card-body #rising-card > .card-header-dotted { display: none; }
 .dt-card-body #rising-set > .card-header-dotted, .dt-card-body #rising-today > .card-header-dotted { display: none; }
+.mom-r15.dn { color: var(--bearish); }
+.mom-kind.bd { color: var(--bearish); font-weight: 700; }
+.dt-card-body #falling-card > .card-header-dotted { display: none; }
+
+/* Letzte 5 Min.: Stop, Positionen, Bilanz, Rückblick-Test */
+.mom-stop { font-size: .7rem; color: var(--text-dim); margin-top: 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.mom-stop b { color: var(--bullish); }
+.mom-buy { font: inherit; font-size: .72rem; font-weight: 700; padding: 4px 10px; border-radius: 999px; border: 1px solid var(--bullish); background: transparent; color: var(--bullish); cursor: pointer; }
+.mom-buy.ghost { border-color: var(--border-color); color: var(--text-secondary, var(--text-dim)); }
+.mom-pos.sold { opacity: .55; }
+.mom-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 4px 0 8px; }
+.mom-stats > div { background: var(--bg-tertiary); border-radius: 10px; padding: 8px 4px; text-align: center; }
+.mom-stats b { display: block; font-size: .95rem; }
+.mom-stats small { font-size: .62rem; color: var(--text-dim); }
+.mom-stats .up, .mom-jn.up, .mom-bt .up { color: var(--bullish); }
+.mom-stats .dn, .mom-jn.dn, .mom-bt .dn { color: var(--bearish); }
+.mom-jr { display: grid; grid-template-columns: auto 1fr auto auto; gap: 8px; align-items: center; font-size: .72rem; padding: 6px 0; border-top: 1px dashed var(--border-color); }
+.mom-jd { color: var(--text-dim); }
+.mom-jp { font-variant-numeric: tabular-nums; }
+.mom-jn { font-weight: 700; min-width: 52px; text-align: right; }
+.mom-lbl { font-size: .74rem; font-weight: 700; margin: 10px 0 6px; }
+.mom-bt { width: 100%; border-collapse: collapse; font-size: .74rem; font-variant-numeric: tabular-nums; }
+.mom-bt th { font-size: .64rem; color: var(--text-dim); font-weight: 600; text-align: right; padding: 4px 2px; }
+.mom-bt td { text-align: right; padding: 6px 2px; border-top: 1px dashed var(--border-color); }
+.mom-bt th:first-child, .mom-bt td:first-child { text-align: left; }
+.mom-bt tr.best td { font-weight: 700; }
+.mom-bt tr.base td { color: var(--text-dim); font-style: italic; }
+.dt-card-body #rising-pos > .card-header-dotted, .dt-card-body #rising-bilanz > .card-header-dotted, .dt-card-body #rising-bt > .card-header-dotted { display: none; }
+.mom-fee { margin-top: 12px; }
+.mom-fee b { font-size: .8rem; }
+.mom-fee small { display: block; font-size: .68rem; color: var(--text-dim); margin: 2px 0 6px; }
