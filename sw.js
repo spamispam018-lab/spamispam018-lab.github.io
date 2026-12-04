@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'aktien-app-v12';
+var CACHE_NAME = 'aktien-app-v15';
 var NETWORK_TIMEOUT_MS = 4000;   // danach Cache verwenden (schwaches Netz)
 
 var APP_SHELL = [
@@ -48,7 +48,7 @@ self.addEventListener('install', function (event) {
 self.addEventListener('activate', function (event) {
   event.waitUntil(
     caches.keys().then(function (keys) {
-      return Promise.all(keys.filter(function (k) { return k !== CACHE_NAME; })
+      return Promise.all(keys.filter(function (k) { return k !== CACHE_NAME && k !== 'alarm-cfg'; })
         .map(function (k) { return caches.delete(k); }));
     }).then(function () { return self.clients.claim(); })
   );
@@ -103,24 +103,37 @@ self.addEventListener('fetch', function (event) {
 });
 
 self.addEventListener('push', function (event) {
-  var data = { title: 'Aktien-App', body: 'Neue Benachrichtigung' };
-  try { if (event.data) data = event.data.json(); } catch (e) {}
-  event.waitUntil(
-    self.registration.showNotification(data.title || 'Aktien-App', {
+  // Mit Inhalt: direkt anzeigen. Ohne Inhalt (5-Minuten-Alarme vom Alarm-Worker): Text dort abholen.
+  var direct = null;
+  try { if (event.data) direct = event.data.json(); } catch (e) {}
+  var getMsg = direct ? Promise.resolve(direct) :
+    caches.open('alarm-cfg')
+      .then(function (c) { return c.match('./__alarm_url'); })
+      .then(function (r) { return r ? r.text() : 'https://aktien-alarme.spamispam018.workers.dev'; })
+      .then(function (base) { return fetch(base.replace(/\/+$/, '') + '/msg', { cache: 'no-store' }); })
+      .then(function (r) { return r.json(); })
+      .catch(function () { return { title: '📈 5-Minuten-Alarm', body: 'Eine Aktie bewegt sich gerade stark – öffne die App.', url: './#/rising' }; });
+  event.waitUntil(getMsg.then(function (data) {
+    return self.registration.showNotification(data.title || 'Aktien-App', {
       body: data.body || '',
       tag: data.tag || 'alerts',
+      renotify: true,
+      icon: './icons/icon-192.png',
+      badge: './icons/icon-192.png',
       data: { url: data.url || './' }
-    })
-  );
+    });
+  }));
 });
 
 self.addEventListener('notificationclick', function (event) {
   event.notification.close();
-  var target = (event.notification.data && event.notification.data.url) || './';
+  var target = new URL((event.notification.data && event.notification.data.url) || './', self.registration.scope).href;
   event.waitUntil(
     clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (list) {
       for (var i = 0; i < list.length; i++) {
-        if (list[i].url.indexOf(target) !== -1 && 'focus' in list[i]) return list[i].focus();
+        if (list[i].url.indexOf(self.registration.scope) === 0 && 'focus' in list[i]) {
+          return list[i].focus().then(function (w) { return w && w.navigate ? w.navigate(target) : w; });
+        }
       }
       return clients.openWindow(target);
     })
