@@ -336,17 +336,18 @@ window.App.Momentum = (function () {
   function recordSignals(list) {
     if (!list || !list.length) return;
     var j = journal(), have = {};
-    j.forEach(function (e) { have[e.t + '|' + e.day] = 1; });
-    var mk = marketsOpen(), added = false;
+    j.forEach(function (e) { have[e.t + '|' + e.day + '|' + (e.src || '5m')] = 1; });
+    var added = false;
     list.forEach(function (s) {
       if (s.dir === 'down' || !s.px || !s.at) return;
-      var day = region(s.t) === 'us' ? tzParts('America/New_York', new Date(s.at)).date : tzParts('Europe/Berlin', new Date(s.at)).date;
-      if (have[s.t + '|' + day]) return;
-      have[s.t + '|' + day] = 1;
-      j.unshift({ t: s.t, n: s.n, day: day, at: s.at, px: s.px, stop: s.stop || null, kind: s.kind });
+      var src = s.src || '5m';
+      var day = s.day && /^\d{4}-\d\d-\d\d$/.test(s.day) ? s.day : region(s.t) === 'us' ? tzParts('America/New_York', new Date(s.at)).date : tzParts('Europe/Berlin', new Date(s.at)).date;
+      if (have[s.t + '|' + day + '|' + src]) return;
+      have[s.t + '|' + day + '|' + src] = 1;
+      j.push({ t: s.t, n: s.n, day: day, at: s.at, px: s.px, stop: s.stop || null, kind: s.kind, src: src });
       added = true;
     });
-    if (added) saveJournal(j);
+    if (added) { j.sort(function (a, b) { return String(b.at).localeCompare(String(a.at)); }); saveJournal(j); }
   }
   /** Schlusskurse für abgeschlossene Tage nachtragen */
   function settleJournal() {
@@ -378,11 +379,13 @@ window.App.Momentum = (function () {
         }).catch(function () {});
     })).then(function () { saveJournal(j); return true; });
   }
+  var jSrc = 'all';
   function journalStats() {
-    var f = fee() * 2, done = journal().filter(function (e) { return e.exit; });
+    var all = journal().filter(function (e) { return jSrc === 'all' || (e.src || '5m') === jSrc; });
+    var f = fee() * 2, done = all.filter(function (e) { return e.exit; });
     var n = done.length, wins = 0, sum = 0;
     done.forEach(function (e) { var r = e.ret - f; sum += r; if (r > 0) wins++; });
-    return { n: n, open: journal().length - n, hit: n ? wins / n * 100 : null, avg: n ? sum / n : null, sum: sum, list: journal().slice(0, 25) };
+    return { n: n, open: all.length - n, hit: n ? wins / n * 100 : null, avg: n ? sum / n : null, sum: sum, list: all.slice(0, 40) };
   }
 
   /* =====================================================================================================
@@ -646,6 +649,7 @@ window.App.Momentum = (function () {
       .then(function (r) {
         srv.data = r[0]; srv.sub = r[1]; srv.loadedAt = Date.now();
         if (srv.data && srv.data.today) recordSignals(srv.data.today);
+        if (srv.data && srv.data.journal) recordSignals(srv.data.journal);     // auch Tage, an denen die App zu war
         // Stop-Treffer, die der Worker bei geschlossener App festgestellt hat, übernehmen
         if (srv.data && Array.isArray(srv.data.positions)) {
           var mine = positions(), ch = false;
@@ -690,12 +694,14 @@ window.App.Momentum = (function () {
     var st = journalStats(), f = fee();
     var rows = st.list.map(function (e) {
       var net = e.exit ? e.ret - 2 * f : null;
-      return '<div class="mom-jr"><span class="ticker-badge">' + esc(e.t) + '</span><span class="mom-jd">' + esc(e.day.slice(8, 10) + '.' + e.day.slice(5, 7) + '. ' + time(e.at)) + '</span>' +
+      return '<div class="mom-jr"><span class="ticker-badge">' + esc(e.t) + '</span><span class="mom-jd">' + esc(e.day.slice(8, 10) + '.' + e.day.slice(5, 7) + '. ' + time(e.at)) + (e.src === '1h' ? ' · 1 Std.' : '') + '</span>' +
         '<span class="mom-jp">' + window.App.Format.number(e.px, 2) + ' → ' + (e.exit ? window.App.Format.number(e.exit, 2) : 'offen') + '</span>' +
         '<span class="mom-jn ' + (net == null ? '' : net >= 0 ? 'up' : 'dn') + '">' + (net == null ? '' : pct(net)) + '</span></div>';
     }).join('');
     return '<div class="card" id="rising-bilanz"><div class="card-header-dotted"><span class="card-title">Signal-Bilanz</span><span class="sector-label">' + st.n + '</span></div>' +
-      '<div style="font-size:.74rem;color:var(--text-dim);line-height:1.5;margin-bottom:8px;">Was wäre passiert, wenn du bei jedem ersten steigenden Alarm des Tages gekauft und zum Schlusskurs verkauft hättest? Abzüglich ' + String(f).replace('.', ',') + ' % Gebühren je Kauf und Verkauf.</div>' +
+      '<div style="font-size:.74rem;color:var(--text-dim);line-height:1.5;margin-bottom:8px;">Was wäre passiert, wenn du bei jedem ersten steigenden Alarm des Tages (5-Min.-Signal bzw. 1-Std.-Anstieg) gekauft und zum Schlusskurs verkauft hättest? Abzüglich ' + String(f).replace('.', ',') + ' % Gebühren je Kauf und Verkauf.</div>' +
+      '<div class="mom-chips" style="margin-bottom:8px;">' + [['all', 'Alle'], ['5m', '5-Min.-Signal'], ['1h', '1-Std.-Anstieg']].map(function (x) {
+        return '<button type="button" class="chip-btn' + (jSrc === x[0] ? ' active' : '') + '" data-mom-jsrc="' + x[0] + '">' + x[1] + '</button>'; }).join('') + '</div>' +
       '<div class="mom-stats">' +
         '<div><b>' + st.n + '</b><small>abgeschlossen</small></div>' +
         '<div><b>' + (st.hit == null ? '–' : Math.round(st.hit) + ' %') + '</b><small>im Plus</small></div>' +
@@ -1076,6 +1082,7 @@ window.App.Momentum = (function () {
           });
       });
     });
+    c.querySelectorAll('[data-mom-jsrc]').forEach(function (b) { b.onclick = function () { jSrc = b.getAttribute('data-mom-jsrc'); renderRising(c); }; });
     c.querySelectorAll('[data-mom-fee]').forEach(function (b) {
       b.onclick = function () { try { localStorage.setItem(FEE_KEY, b.getAttribute('data-mom-fee')); } catch (e) {} btOptions().fee = Number(b.getAttribute('data-mom-fee')); renderRising(c); };
     });
