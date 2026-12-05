@@ -1,0 +1,25 @@
+// Konfiguration für den Cloudflare-Worker „aktien-alarme“ (automatisches Deploy aus GitHub).
+// In Cloudflare: Worker aktien-alarme › Settings › Build › Root directory = workers/aktien-alarme
+// Der Quellcode liegt eine Ebene höher: workers/alarm-worker.js
+// Keine Geheimnisse hier eintragen – APP_PASSWORD bleibt ein Secret in Cloudflare.
+{
+  "name": "aktien-alarme",
+  "main": "../alarm-worker.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+
+  // KV-Speicher für Abos, Einstellungen, Tageslog
+  "kv_namespaces": [
+    { "binding": "ALARM", "id": "469077aee6014a968cd3c29a1a306d73" }
+  ],
+
+  // Alle 5 Minuten prüfen
+  "triggers": {
+    "crons": ["*/5 * * * *"]
+  },
+
+  // Im Dashboard gesetzte Variablen beim Deploy nicht löschen
+  "keep_vars": true,
+
+  "observability": { "enabled": true }
+}
