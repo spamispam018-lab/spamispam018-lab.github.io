@@ -4,7 +4,7 @@
  *
  * Bereiche:
  *   /?ticker=…            Kursdaten von Yahoo (wie bisher, unverändert)
- *   /news?ticker=AAPL      Aktuelle Schlagzeilen einer Aktie (Yahoo)       Cache 15 Min.
+ *   /news?ticker=AAPL&name=Apple  Schlagzeilen einer Aktie (Google News, Ersatz Yahoo)  Cache 15 Min.
  *   /reddit                Reddit-Aufmerksamkeit (ApeWisdom + Tradestie)   Cache 30 Min.
  *   /macro                 Makro-Umfeld (FRED + Yahoo)                     Cache 6 Std.
  *
@@ -23,6 +23,7 @@
  *   APP_PASSWORD   frei gewähltes Passwort; die App schickt es im Header X-App-Key mit
  *   GITHUB_REPO    optional, Standard: spamispam018-lab/spamispam018-lab.github.io
  *   GROQ_API_KEY   Schlüssel von console.groq.com – für /ai/ask (KI-Einschätzung in der App)
+ *   MISTRAL_API_KEY (optional) Schlüssel von console.mistral.ai – Ersatz für /ai/ask, wenn Groq ausfällt
  *
  * Kursdaten-Parameter (wie bisher):
  *   ticker (Pflicht), interval (Standard 1d), range (Standard 1d), includePrePost, crumb
@@ -54,7 +55,8 @@ export default {
       if (path === '/news') {
         const ticker = cleanTicker(url.searchParams.get('ticker'));
         if (!ticker) return jsonResponse({ error: 'Bitte ?ticker=XXX anhängen' }, 400);
-        return await cachedJson('news/' + ticker, 15 * 60, force, () => buildNews(ticker));
+        const name = String(url.searchParams.get('name') || '').replace(/[^\p{L}\p{N} .&'\-]/gu, '').trim().slice(0, 60);
+        return await cachedJson('news4/' + ticker, 15 * 60, force, () => buildNews(ticker, name, env));
       }
       if (path === '/reddit') {
         return await cachedJson('reddit', 30 * 60, force, () => buildReddit());
@@ -174,7 +176,204 @@ async function yahooSession() {
 // /news – Schlagzeilen
 // ===========================================================================
 
-async function buildNews(ticker) {
+const LEGAL_RE = /\b(incorporated|inc|corporation|corp|company|companies|co|limited|ltd|plc|ag|aktiengesellschaft|se|sa|nv|n\.v|s\.a|spa|kgaa|holdings?|group|the|class [a-z]|cl [a-z]|reit|a\/s|asa|ab|oyj|ord|shs|d\/b\/a|common stock|public limited|act\.a)\b\.?/gi;
+
+// Offizielle Namen, die in Schlagzeilen kaum vorkommen -> gebräuchlicher Name (gleich in scripts/fetch_news.py)
+const NAME_ALIASES = [
+  [/^Bayerische Motoren Werke/i, 'BMW'], [/^M(ü|ue)nchener R(ü|ue)ck/i, 'Munich Re'], [/^Hannover R(ü|ue)ck/i, 'Hannover Re'],
+  [/Porsche Automobil/i, 'Porsche SE'], [/^Dr\.? Ing\.? h\.? ?c\.? F\.? Porsche/i, 'Porsche'], [/^Meta Platforms/i, 'Meta'],
+  [/^Taiwan Semiconductor/i, 'TSMC'], [/^Deutsche Post|^DHL/i, 'DHL Group'], [/^International Business Machines/i, 'IBM'],
+  [/^Advanced Micro Devices/i, 'AMD'], [/^Industria de Dise/i, 'Inditex'], [/^STROEER/i, 'Ströer'],
+  [/^Berkshire Hathaway/i, 'Berkshire Hathaway'], [/^K\+S|^K S$/i, 'K+S'], [/^News$/i, 'News Corp'], [/^Fox$/i, 'Fox Corporation'],
+  [/^Willis Towers Watson/i, 'Willis Towers Watson'], [/^Westinghouse Air Brake/i, 'Wabtec'], [/^BNP Paribas/i, 'BNP Paribas'],
+  [/^Novo Nordisk/i, 'Novo Nordisk'], [/Ahold Delhaize/i, 'Ahold Delhaize']
+];
+
+/** Suchname: Firmenname ohne Rechtsform, Aktiengattung und abgeschnittene Wörter. */
+function shortName(name, ticker) {
+  const raw = String(name || '');
+  let n = raw.split('(')[0];
+  const truncated = raw.length >= 30 && !/[)\s]$/.test(raw);   // Kursdaten kürzen lange Namen nach 30 Zeichen
+  n = n.replace(/\$\s?[\d.,]+/g, ' ').replace(/\b\d+(\s+\d+\/\d+P?|\/\d+P?)\b/gi, ' ').replace(/\b\d+P\b/g, ' ');
+  n = n.replace(LEGAL_RE, ' ');
+  if (truncated) n = n.trim().replace(/\s+\S+\s*$/, '');
+  n = n.trim().replace(/\bNew$/, '').replace(/[,+]/g, ' ').trim().replace(/\s+[A-Z]$/, '')
+    .replace(/\s+/g, ' ').trim().replace(/^[ .\-&]+|[ .\-&]+$/g, '').replace(/\s+(and|of|&)$/i, '');
+  for (const [re, alias] of NAME_ALIASES) if (re.test(n) || re.test(raw)) return alias;
+  if (n.length > 4 && n === n.toUpperCase()) n = n.charAt(0) + n.slice(1).toLowerCase();
+  return n || ticker.split('.')[0];
+}
+
+const normWords = (s) => ' ' + String(s || '').toLowerCase().replace(/[^a-z0-9äöüß]+/g, ' ').trim() + ' ';
+const GERMAN_HINT = /\b(der|die|das|und|mit|für|nach|aktie|aktien|kurs|zahlen|gewinn|umsatz|prognose|börse)\b/i;
+
+/** Eigene Google-Alerts-Feeds aus data/google_alerts.json im Repo (1 Std. zwischengespeichert). */
+async function alertFeeds(env) {
+  try {
+    const res = await fetch('https://raw.githubusercontent.com/' + ghRepo(env) + '/main/data/google_alerts.json',
+      { cf: { cacheTtl: 3600, cacheEverything: true } });
+    if (!res.ok) return {};
+    const j = await res.json();
+    const out = { feeds: {}, names: {} };
+    for (const [t, u] of Object.entries((j && j.feeds) || {})) {
+      if (typeof u === 'string' && u.indexOf('https://www.google.com/alerts/feeds/') === 0) out.feeds[t.toUpperCase()] = u;
+    }
+    for (const [t, n] of Object.entries((j && j.names) || {})) if (typeof n === 'string' && n.trim()) out.names[t.toUpperCase()] = n.trim();
+    return out;
+  } catch (_) { return { feeds: {}, names: {} }; }
+}
+
+async function alertNews(url) {
+  const xml = await fetchText(url, { 'Accept': 'application/atom+xml,text/xml' });
+  const out = [];
+  const re = /<entry>([\s\S]*?)<\/entry>/g;
+  let m;
+  while ((m = re.exec(xml)) && out.length < 20) {
+    const block = m[1];
+    const t = /<title[^>]*>([\s\S]*?)<\/title>/.exec(block);
+    const title = t ? xmlText(xmlText(t[1]).replace(/<[^>]+>/g, '')) : '';
+    const l = /<link[^>]*href="([^"]+)"/.exec(block);
+    let url2 = l ? xmlText(l[1]) : '';
+    const u = /[?&]url=([^&]+)/.exec(url2);
+    if (u) { try { url2 = decodeURIComponent(u[1]); } catch (_) {} }
+    const p = /<published>([^<]+)<\/published>/.exec(block) || /<updated>([^<]+)<\/updated>/.exec(block);
+    const d = p ? Date.parse(p[1]) : NaN;
+    let source = '';
+    try { source = new URL(url2).hostname.replace(/^www\./, ''); } catch (_) {}
+    if (title) out.push({ title, source, date: isNaN(d) ? null : new Date(d).toISOString(), url: url2, lang: GERMAN_HINT.test(title) ? 'de' : 'en' });
+  }
+  return out;
+}
+
+/** GDELT: freie Nachrichtendatenbank, englische und deutsche Quellen der letzten 7 Tage. */
+async function gdeltNews(nm) {
+  const q = '"' + nm + '" (sourcelang:english OR sourcelang:german)';
+  const text = await fetchText('https://api.gdeltproject.org/api/v2/doc/doc?query=' + encodeURIComponent(q) +
+    '&mode=ArtList&maxrecords=40&timespan=7d&sort=DateDesc&format=json', {}, 20000);   // GDELT antwortet oft langsam
+  if (text.trim().charAt(0) !== '{') throw new Error(text.trim().slice(0, 100) || 'leere Antwort');
+  const key = normWords(nm);
+  const out = [];
+  for (const a of (JSON.parse(text).articles || [])) {
+    const title = xmlText(String(a.title || ''));
+    const m = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})/.exec(String(a.seendate || ''));
+    if (!title || !m || normWords(title).indexOf(key) === -1) continue;
+    out.push({ title, source: String(a.domain || '').replace(/^www\./, ''),
+      date: m[1] + '-' + m[2] + '-' + m[3] + 'T' + m[4] + ':' + m[5] + ':' + m[6] + '.000Z', url: a.url || '',
+      lang: /^german/i.test(String(a.language || '')) ? 'de' : 'en' });
+  }
+  return out;
+}
+
+function xmlText(s) {
+  return String(s || '').replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').trim();
+}
+
+async function googleNews(query, lang) {
+  const p = lang === 'de' ? '&hl=de&gl=DE&ceid=DE:de' : '&hl=en-US&gl=US&ceid=US:en';
+  const xml = await fetchText('https://news.google.com/rss/search?q=' + encodeURIComponent(query + ' when:7d') + p, { 'Accept': 'application/rss+xml,text/xml' });
+  const out = [];
+  const re = /<item>([\s\S]*?)<\/item>/g;
+  let m;
+  while ((m = re.exec(xml)) && out.length < 25) {
+    const block = m[1];
+    const get = (tag) => { const r = new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)</' + tag + '>').exec(block); return r ? xmlText(r[1]) : ''; };
+    let title = get('title');
+    const source = get('source');
+    if (source && title.endsWith(' - ' + source)) title = title.slice(0, -(' - ' + source).length).trim();
+    const d = Date.parse(get('pubDate'));
+    if (title) out.push({ title, source, date: isNaN(d) ? null : new Date(d).toISOString(), url: get('link'), lang });
+  }
+  return out;
+}
+
+/** Bing News als zweite Quelle, falls Google Anfragen aus Rechenzentren abweist. */
+async function bingNews(query, lang) {
+  const p = lang === 'de' ? '&setlang=de-DE&cc=DE' : '&setlang=en-US&cc=US';
+  const xml = await fetchText('https://www.bing.com/news/search?q=' + encodeURIComponent(query) + '&format=rss&qft=interval%3d%227%22' + p,
+    { 'Accept': 'application/rss+xml,text/xml', 'Accept-Language': lang === 'de' ? 'de-DE,de;q=0.9' : 'en-US,en;q=0.9' });
+  const out = [];
+  const re = /<item>([\s\S]*?)<\/item>/g;
+  let m;
+  while ((m = re.exec(xml)) && out.length < 25) {
+    const block = m[1];
+    const get = (tag) => { const r = new RegExp('<' + tag + '[^>]*>([\\s\\S]*?)</' + tag + '>').exec(block); return r ? xmlText(r[1]) : ''; };
+    const title = get('title');
+    let url = get('link');
+    const u = /[?&]url=([^&]+)/.exec(url);
+    if (u) { try { url = decodeURIComponent(u[1]); } catch (_) {} }
+    let source = get('News:Source') || get('news:source');
+    if (!source) { try { source = new URL(url).hostname.replace(/^www\./, ''); } catch (_) {} }
+    const d = Date.parse(get('pubDate'));
+    if (title) out.push({ title, source, date: isNaN(d) ? null : new Date(d).toISOString(), url, lang });
+  }
+  return out;
+}
+
+function dedupeNews(items) {
+  const seen = new Set();
+  return items.filter((i) => { const k = i.title.toLowerCase().replace(/\W+/g, ' ').slice(0, 90); if (seen.has(k)) return false; seen.add(k); return true; })
+    .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 15);
+}
+
+/** Schlagzeilen einer Aktie: Google Alerts (falls eingetragen) und GDELT, dann Google News, Bing News, sonst Yahoo. */
+async function buildNews(ticker, name, env) {
+  const errors = [];
+  // 1. + 2. Eigene Google-Alerts-Feeds und GDELT, gleichzeitig abgefragt
+  const cfg = await alertFeeds(env);
+  const feeds = cfg.feeds;
+  // Bereinigter Suchname aus google_alerts.json hat Vorrang vor dem Namen aus den Kursdaten
+  if (cfg.names[ticker]) name = cfg.names[ticker];
+  const nm0 = cfg.names[ticker] || (name ? shortName(name, ticker) : '');
+  const [alertRes, gdeltRes] = await Promise.allSettled([
+    feeds[ticker] ? alertNews(feeds[ticker]) : Promise.resolve(null),
+    nm0.length >= 3 ? gdeltNews(nm0) : Promise.resolve(null)
+  ]);
+  const first = [];
+  const used = [];
+  if (alertRes.status === 'fulfilled' && alertRes.value) { first.push(...alertRes.value); if (alertRes.value.length) used.push('alerts'); }
+  else if (alertRes.status === 'rejected') errors.push('alerts: ' + (alertRes.reason && alertRes.reason.message || alertRes.reason));
+  if (gdeltRes.status === 'fulfilled' && gdeltRes.value) { first.push(...gdeltRes.value); if (gdeltRes.value.length) used.push('gdelt'); }
+  else if (gdeltRes.status === 'rejected') errors.push('gdelt: ' + (gdeltRes.reason && gdeltRes.reason.message || gdeltRes.reason));
+  if (first.length >= 2) return { ticker, source: used.join('+'), errors, items: dedupeNews(first) };
+  if (gdeltRes.status === 'fulfilled' && gdeltRes.value) errors.push('gdelt: ' + gdeltRes.value.length + ' Treffer');
+
+  if (nm0) {
+    const nm = nm0;
+    const base = ticker.split('.')[0];
+    const providers = [
+      ['google', googleNews, '"' + nm + '" (stock OR shares' + (/^[A-Z]{2,}$/.test(base) ? ' OR ' + base : '') + ')'],
+      ['bing', bingNews, nm + ' stock']
+    ];
+    // Nur Meldungen, deren Titel den Firmennamen enthält (Bing liefert sonst viel Fremdes)
+    const keyWords = nm.toLowerCase().split(/[\s\-]+/).filter((w) => w.length >= 3).slice(0, 2);
+    const relevant = (list) => list.filter((i) => {
+      const t = i.title.toLowerCase();
+      return !keyWords.length || keyWords.some((w) => t.indexOf(w) !== -1) || t.indexOf(base.toLowerCase() + ')') !== -1;
+    });
+    for (const [label, fn, q] of providers) {
+      let items = [];
+      try {
+        items = relevant(await fn(q, 'en'));
+        if (items.length < 3) items = items.concat(relevant(await fn(label === 'bing' ? nm + ' Aktie' : '"' + nm + '" Aktie', 'de')));
+      } catch (e) {
+        errors.push(label + ': ' + (e && e.message || e));
+      }
+      if (items.length + first.length >= 2) {
+        return { ticker, source: (used.length ? used.join('+') + '+' : '') + label, errors, items: dedupeNews(first.concat(items)) };
+      }
+      if (!errors.some((x) => x.indexOf(label) === 0)) errors.push(label + ': ' + items.length + ' Treffer');
+    }
+  } else {
+    errors.push('kein Firmenname übergeben');
+  }
+  const y = await buildNewsYahoo(ticker);
+  y.errors = errors;
+  if (first.length) { y.items = dedupeNews(first.concat(y.items)); y.source = used.join('+') + '+yahoo'; }
+  return y;
+}
+
+async function buildNewsYahoo(ticker) {
   const url = 'https://query2.finance.yahoo.com/v1/finance/search?q=' + encodeURIComponent(ticker) +
     '&quotesCount=0&newsCount=15&enableFuzzyQuery=false&listsCount=0';
   let data;
@@ -200,7 +399,7 @@ async function buildNews(ticker) {
     });
   }
   items.sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  return { ticker, items: items.slice(0, 15) };
+  return { ticker, source: 'yahoo', items: items.slice(0, 15) };
 }
 
 // ===========================================================================
@@ -328,7 +527,11 @@ const SIG = {
   unrate: (v, d) => [d != null && d >= 0.3 ? 'warn' : 'ok', 'Ein schneller Anstieg ist ein Warnsignal.'],
   hy: (v) => [v >= 5.5 ? 'bad' : v >= 4.0 ? 'warn' : 'ok', 'Steigende Aufschläge zeigen Kreditstress, oft vor Kursverlusten.'],
   ig: (v) => [v >= 2.0 ? 'bad' : v >= 1.4 ? 'warn' : 'ok', 'Aufschlag guter Unternehmensanleihen, steigt bei Stress.'],
-  delinq: (v, d) => [d != null && d > 0.15 ? 'warn' : 'neutral', 'Steigende Ausfälle belasten vor allem Banken und Immobilienfirmen (Daten hinken hinterher).']
+  delinq: (v, d) => [d != null && d > 0.15 ? 'warn' : 'neutral', 'Steigende Ausfälle belasten vor allem Banken und Immobilienfirmen (Daten hinken hinterher).'],
+  // Energie/Rohstoffe: d = Veränderung in % ggü. 1 Monat
+  energy: (v, d) => [d != null && d >= 30 ? 'bad' : d != null && d >= 15 ? 'warn' : 'ok', 'Schnell steigende Energiepreise (ab +15 % im Monat) treiben die Inflation und belasten Industrie und Verbraucher.'],
+  copper: (v, d) => [d != null && d <= -10 ? 'warn' : 'ok', 'Kupfer gilt als Konjunkturbarometer: ein starker Rückgang deutet auf schwächere Nachfrage.'],
+  gold: (v, d) => ['neutral', 'Gold steigt oft bei Unsicherheit und fallenden Realzinsen.']
 };
 
 // [ids, Gruppe, Titel, Einheit, Art, Frequenz, Nachkommastellen, Regel, Erklärung]
@@ -350,7 +553,14 @@ const FRED_SERIES = [
 
 const YAHOO_SERIES = [
   ['^VIX', 'Marktangst', 'VIX (Schwankungsindex)', '', 'level', 'd', 1, 'vix', 'Erwartete Schwankung des S&P 500.'],
-  ['EURUSD=X', 'Wechselkurs', 'EUR/USD', '', 'level', 'd', 4, 'neutral', 'Steigt der Euro, sinkt der Euro-Wert von US-Aktien.']
+  ['EURUSD=X', 'Wechselkurs', 'EUR/USD', '', 'level', 'd', 4, 'neutral', 'Steigt der Euro, sinkt der Euro-Wert von US-Aktien.'],
+  ['BZ=F', 'Energie', 'Öl Brent', '$/Barrel', 'price', 'd', 2, 'energy', 'Referenzpreis für Rohöl in Europa.'],
+  ['CL=F', 'Energie', 'Öl WTI', '$/Barrel', 'price', 'd', 2, 'energy', 'Referenzpreis für Rohöl in den USA.'],
+  ['TTF=F', 'Energie', 'Erdgas Europa (TTF)', '€/MWh', 'price', 'd', 2, 'energy', 'Großhandelspreis für Gas in Europa, wichtig für Strompreise und Industrie.'],
+  ['NG=F', 'Energie', 'Erdgas USA (Henry Hub)', '$/MMBtu', 'price', 'd', 2, 'energy', 'Großhandelspreis für Gas in den USA.'],
+  ['GC=F', 'Rohstoffe', 'Gold', '$/Unze', 'price', 'd', 0, 'gold', 'Krisenwährung und Inflationsschutz.'],
+  ['SI=F', 'Rohstoffe', 'Silber', '$/Unze', 'price', 'd', 2, 'gold', 'Edel- und Industriemetall.'],
+  ['HG=F', 'Rohstoffe', 'Kupfer', '$/Pfund', 'price', 'd', 2, 'copper', 'Industriemetall, folgt der Weltkonjunktur.']
 ];
 
 // Nur so viel Historie laden wie nötig (spart Rechenzeit im Worker)
@@ -495,11 +705,14 @@ function buildItem(spec, id, points) {
   }
   if (!points.length) return null;
   const value = points[points.length - 1][1];
-  const [delta, deltaLabel] = deltaFor(points, freq);
+  let [delta, deltaLabel] = deltaFor(points, freq);
+  // Preise: Veränderung in Prozent statt absolut
+  if (kind === 'price' && delta != null && value - delta) delta = delta / (value - delta) * 100;
   const [signal, hint] = SIG[rule](value, delta);
   return {
     id, group, title, unit, freq, decimals: dec,
     value: round4(value), delta: delta == null ? null : round4(delta), deltaLabel,
+    deltaUnit: kind === 'price' ? '%' : undefined,
     date: points[points.length - 1][0], signal, hint, why,
     series: points.slice(-KEEP).map((p) => round4(p[1]))
   };
@@ -558,6 +771,7 @@ const GH_WORKFLOWS = {
   'fetch_reddit.yml': { inputs: {} },
   'update_macro.yml': { inputs: {} },
   'update_ai.yml': { inputs: { only: 'any' } },
+  'update_catalysts.yml': { inputs: {} },
   'update_de_symbols.yml': { inputs: { ticker: 'ticker', max: 'number' } }
 };
 
@@ -586,15 +800,23 @@ function ghCheckAuth(request, env) {
 // /ai/ask – KI-Einschätzung auf Abruf (Groq)
 // ===========================================================================
 
-const AI_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'];
+// Reihenfolge: Groq, bei Limit oder Störung Mistral (kostenloser Tarif "Experiment")
+const AI_MODELS = [
+  { p: 'groq', m: 'openai/gpt-oss-120b' }, { p: 'groq', m: 'openai/gpt-oss-20b' }, { p: 'groq', m: 'llama-3.3-70b-versatile' },
+  { p: 'mistral', m: 'mistral-medium-latest' }, { p: 'mistral', m: 'mistral-small-latest' }
+];
+const AI_PROVIDERS = {
+  groq: { url: 'https://api.groq.com/openai/v1/chat/completions', key: 'GROQ_API_KEY', maxField: 'max_completion_tokens' },
+  mistral: { url: 'https://api.mistral.ai/v1/chat/completions', key: 'MISTRAL_API_KEY', maxField: 'max_tokens' }
+};
 const AI_SYSTEM = 'Du bist ein nüchterner, sorgfältiger Aktienanalyst. Du gibst keine Kauf- oder Verkaufsempfehlungen, ' +
   'sondern ordnest Kennzahlen, Chart-Signale und Nachrichten ein. Stütze dich nur auf die gelieferten Daten, erfinde keine Zahlen. ' +
   'Schreibe auf Deutsch, knapp und konkret. Antworte ausschließlich mit einem gültigen JSON-Objekt im verlangten Format.';
 
 async function aiAsk(request, env) {
   if (request.method !== 'POST') return jsonResponse({ error: 'POST erwartet' }, 405);
-  if (!env || !env.APP_PASSWORD || !env.GROQ_API_KEY) {
-    return jsonResponse({ error: 'Im Worker fehlen GROQ_API_KEY oder APP_PASSWORD (Settings › Variables and Secrets).', setup: true }, 503);
+  if (!env || !env.APP_PASSWORD || !(env.GROQ_API_KEY || env.MISTRAL_API_KEY)) {
+    return jsonResponse({ error: 'Im Worker fehlen APP_PASSWORD oder ein KI-Schlüssel (GROQ_API_KEY bzw. MISTRAL_API_KEY, Settings › Variables and Secrets).', setup: true }, 503);
   }
   if (!safeEqual(request.headers.get('X-App-Key'), env.APP_PASSWORD)) {
     return jsonResponse({ error: 'Falsches App-Passwort.', auth: true }, 401);
@@ -610,17 +832,22 @@ async function aiAsk(request, env) {
 
 async function groqAsk(env, prompt) {
   let last = '';
-  for (const model of AI_MODELS) {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+  for (const { p, m: model } of AI_MODELS) {
+    const prov = AI_PROVIDERS[p];
+    const key = env[prov.key];
+    if (!key) continue;
+    const req = {
+      model,
+      messages: [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: prompt }],
+      response_format: { type: 'json_object' },
+      temperature: 0.3
+    };
+    req[prov.maxField] = 2000;
+    if (model.indexOf('gpt-oss') !== -1) req.reasoning_effort = 'low';
+    const res = await fetch(prov.url, {
       method: 'POST',
-      headers: { 'Authorization': 'Bearer ' + env.GROQ_API_KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({
-        model,
-        messages: [{ role: 'system', content: AI_SYSTEM }, { role: 'user', content: prompt }],
-        response_format: { type: 'json_object' },
-        temperature: 0.3,
-        max_completion_tokens: 2000
-      }, model.indexOf('gpt-oss') !== -1 ? { reasoning_effort: 'low' } : {}))
+      headers: { 'Authorization': 'Bearer ' + key, 'Content-Type': 'application/json' },
+      body: JSON.stringify(req)
     });
     const text = await res.text();
     if (res.ok) {
@@ -631,8 +858,8 @@ async function groqAsk(env, prompt) {
       } catch (e) { last = 'Antwort nicht lesbar'; continue; }
     }
     last = 'HTTP ' + res.status + ': ' + text.slice(0, 200);
-    // Minutenlimit, zu groß, überlastet, Modell weg -> nächstes Modell
-    if ([400, 404, 413, 429, 498, 500, 502, 503].indexOf(res.status) === -1) break;
+    // Minutenlimit, zu groß, überlastet, Modell weg, Schlüssel ungültig -> nächstes Modell
+    if ([400, 401, 403, 404, 413, 429, 498, 500, 502, 503].indexOf(res.status) === -1) break;
   }
   throw new Error(last || 'Keine Antwort');
 }
@@ -812,6 +1039,6 @@ function sanitizeInterval(i) {
 }
 
 function sanitizeRange(r) {
-  const allowed = ['1d', '5d', '1mo', '3mo', '6mo', '1y', '2y', '5y', '10y', 'ytd', 'max'];
+  const allowed = ['1d', '5d', '1mo', '60d', '3mo', '6mo', '1y', '2y', '5y', '10y', 'ytd', 'max'];
   return allowed.includes(r) ? r : '1d';
 }
