@@ -77,7 +77,7 @@
     };
     document.body.appendChild(sc);
   }
-  page('/rising', 'Markt', 'Gestiegen in den letzten 5 Minuten', function () { withModule('Momentum', 'js/momentum.js', function (M) { M.initRising(); }); });
+  page('/rising', 'Markt', 'Gestiegen & gefallen in den letzten 5 Min.', function () { withModule('Momentum', 'js/momentum.js', function (M) { M.initRising(); }); });
   App.Router.register('/momentum', function () { App.Router.navigate('/rising'); });   // alte Links
   page('/top', 'Entdecken', 'Beste Treffer automatisch finden', function () { withModule('AutoPick', 'js/autopick.js', function (M) { M.initView(); }); });
   page('/ai', 'Entdecken', 'KI-Vorschläge', function () {
