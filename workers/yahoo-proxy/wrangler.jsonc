@@ -1,0 +1,15 @@
+// Konfiguration für den Cloudflare-Worker „yahoo-proxy“ (automatisches Deploy aus GitHub).
+// In Cloudflare: Worker yahoo-proxy › Settings › Build › Root directory = workers/yahoo-proxy
+// Der Quellcode liegt eine Ebene höher: workers/yahoo-proxy.js
+// Keine Geheimnisse hier eintragen – FRED_API_KEY bleibt ein Secret in Cloudflare.
+{
+  "name": "yahoo-proxy",
+  "main": "../yahoo-proxy.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+
+  // Im Dashboard gesetzte Variablen beim Deploy nicht löschen
+  "keep_vars": true,
+
+  "observability": { "enabled": true }
+}
