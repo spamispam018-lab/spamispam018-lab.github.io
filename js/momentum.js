@@ -368,6 +368,12 @@ window.App.Momentum = (function () {
           var off = (res.meta && res.meta.gmtoffset) || 0, ts = res.timestamp || [], c = (res.indicators.quote[0] || {}).close || [];
           var byDay = {};
           for (var i = 0; i < ts.length; i++) if (c[i] > 0) byDay[new Date((ts[i] + off) * 1000).toISOString().slice(0, 10)] = c[i];
+          // Yahoo lässt den Schlusskurs des letzten Tages im Tagesbalken oft leer (null) – dann steht er in meta
+          var m = res.meta || {};
+          if (m.regularMarketPrice > 0 && m.regularMarketTime) {
+            var md = new Date((m.regularMarketTime + off) * 1000).toISOString().slice(0, 10);
+            if (!byDay[md]) byDay[md] = m.regularMarketPrice;
+          }
           j.forEach(function (e) { if (e.t === t && !e.exit && byDay[e.day]) { e.exit = byDay[e.day]; e.ret = (e.exit / e.px - 1) * 100; } });
         }).catch(function () {});
     })).then(function () { saveJournal(j); return true; });
