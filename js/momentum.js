@@ -508,7 +508,7 @@ window.App.Momentum = (function () {
 
   function runBacktest(opt, onProgress) {
     if (bt.running) return Promise.resolve(null);
-    bt.running = true; bt.cancel = false; bt.done = 0;
+    bt.running = true; bt.cancel = false; bt.done = 0; bt.range = null;
     return window.App.Data.getUniverse().then(function (uni) {
       uni = (uni || []).filter(function (u) { return u && u.ticker && u.sector !== 'ETF'; });
       var list;
@@ -520,14 +520,31 @@ window.App.Momentum = (function () {
       bt.total = list.length;
       var agg = THRESH.map(function () { return []; }), base = [], ok = 0, fail = 0, days = 0, idx = 0, ixs = {};
       var getIx = function (sym, pp) {
-        return fetch(PROXY + '/?ticker=' + encodeURIComponent(sym) + '&interval=5m&range=60d' + (pp ? '&includePrePost=true' : '') + '&t=' + Date.now())
-          .then(function (r) { return r.json(); }).then(function (d) { return indexDays(d && d.chart && d.chart.result && d.chart.result[0]); }).catch(function () { return null; });
+        var one = function (rng) {
+          return fetch(PROXY + '/?ticker=' + encodeURIComponent(sym) + '&interval=5m&range=' + rng + (pp ? '&includePrePost=true' : '') + '&t=' + Date.now())
+            .then(function (r) { return r.json(); }).then(function (d) { return d && d.chart && d.chart.result && d.chart.result[0]; });
+        };
+        return one(bt.range || '60d').then(function (res) {
+          if (!bt.range && res && res.meta && res.meta.range && res.meta.range !== '60d') { bt.range = '1mo'; return one('1mo'); }   // älterer Proxy
+          if (!bt.range && res) bt.range = '60d';
+          return res;
+        }).then(indexDays).catch(function () { return null; });
       };
       function worker() {
         if (bt.cancel || idx >= list.length) return Promise.resolve();
         var u = list[idx++];
-        return fetch(PROXY + '/?ticker=' + encodeURIComponent(u.ticker) + '&interval=5m&range=60d' + (opt.sess === 'pre' ? '&includePrePost=true' : '') + '&t=' + Date.now())
-          .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+        var get5m = function (rng) {
+          return fetch(PROXY + '/?ticker=' + encodeURIComponent(u.ticker) + '&interval=5m&range=' + rng + (opt.sess === 'pre' ? '&includePrePost=true' : '') + '&t=' + Date.now())
+            .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+        };
+        // Älterer Proxy kennt „60d“ nicht und liefert nur 1 Tag – dann 1 Monat nehmen
+        return get5m(bt.range || '60d')
+          .then(function (d) {
+            var m = d && d.chart && d.chart.result && d.chart.result[0] && d.chart.result[0].meta;
+            if (!bt.range && m && m.range && m.range !== '60d') { bt.range = '1mo'; return get5m('1mo'); }
+            if (!bt.range) bt.range = '60d';
+            return d;
+          })
           .then(function (d) {
             var res = d && d.chart && d.chart.result && d.chart.result[0];
             if (!res) throw new Error('leer');
@@ -539,7 +556,7 @@ window.App.Momentum = (function () {
           }).catch(function () { fail++; })
           .then(function () { bt.done++; if (onProgress) onProgress(bt.done, bt.total); return worker(); });
       }
-      return Promise.all([getIx('^GDAXI'), getIx('^GSPC'), opt.sess === 'pre' ? getIx('ES=F', true) : null]).then(function (r) {
+      return getIx('^GDAXI').then(function (ixEu) { return Promise.all([ixEu, getIx('^GSPC'), opt.sess === 'pre' ? getIx('ES=F', true) : null]); }).then(function (r) {
         ixs = { eu: r[0], us: r[1], pre: r[2] };
         return Promise.all([worker(), worker(), worker(), worker()]);
       }).then(function () {
@@ -549,7 +566,7 @@ window.App.Momentum = (function () {
           arr.forEach(function (x) { var r = (typeof x === 'number' ? x : x.r) - f; sum += r; if (r > 0) w++; best = Math.max(best, r); worst = Math.min(worst, r); });
           return { n: n, hit: n ? w / n * 100 : null, avg: n ? sum / n : null, sum: sum, best: n ? best : null, worst: n ? worst : null };
         };
-        var result = { at: new Date().toISOString(), opt: opt, ok: ok, fail: fail, stocks: list.length, days: days, cancelled: bt.cancel,
+        var result = { at: new Date().toISOString(), opt: opt, range: bt.range, ok: ok, fail: fail, stocks: list.length, days: days, cancelled: bt.cancel,
           rows: THRESH.map(function (t, q) { var st = stat(agg[q]); st.th = t; return st; }), base: stat(base) };
         // Beste Schwelle: höchster Ø-Gewinn je Trade bei mindestens 20 Trades
         var cand = result.rows.filter(function (r) { return r.n >= 20; }).sort(function (a, b) { return b.avg - a.avg; });
@@ -734,7 +751,7 @@ window.App.Momentum = (function () {
     };
     var table = '';
     if (r && r.rows) {
-      table = '<div style="font-size:.7rem;color:var(--text-dim);margin:10px 0 6px;">Stand ' + esc(new Date(r.at).toLocaleDateString('de-DE')) + ' · ' + r.ok + ' von ' + r.stocks + ' Aktien · ' + r.days + ' Handelstage' + (r.cancelled ? ' · abgebrochen' : '') +
+      table = '<div style="font-size:.7rem;color:var(--text-dim);margin:10px 0 6px;">Stand ' + esc(new Date(r.at).toLocaleDateString('de-DE')) + ' · ' + r.ok + ' von ' + r.stocks + ' Aktien · ' + r.days + ' Handelstage' + (r.range === '1mo' ? ' (nur 1 Monat – Proxy neu bereitstellen für 60 Tage)' : '') + (r.cancelled ? ' · abgebrochen' : '') +
         ' · ' + esc((seg.filter(function (x) { return x[0] === r.opt.seg; })[0] || [0, ''])[1]) + (r.opt.sess === 'pre' ? ', vorbörslich' : '') + ', Einstieg ' + (r.opt.delay ? '15 Min. später' : 'sofort') + ', Stop ' + (r.opt.stop === 'signal' ? 'Signal' : r.opt.stop ? '−' + r.opt.stop + ' %' : 'ohne') + ', Gebühr ' + String(r.opt.fee).replace('.', ',') + ' %</div>' +
         '<table class="mom-bt"><thead><tr><th>Schwelle</th><th>Trades</th><th>im Plus</th><th>Ø netto</th><th>Summe</th></tr></thead><tbody>' +
         r.rows.map(function (x) {
