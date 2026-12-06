@@ -29,10 +29,10 @@ window.App.Momentum = (function () {
   function autoOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } }
   function setAuto(on) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) {} }
   function localCfg() {
-    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true };
+    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true };
     try { return Object.assign(d, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { return d; }
   }
-  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false })); } catch (e) {} }
+  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, patIntra: c.patIntra !== false, patDaily: c.patDaily !== false })); } catch (e) {} }
 
   function tzParts(tz, d) {
     d = d || new Date();
@@ -230,7 +230,16 @@ window.App.Momentum = (function () {
     }).catch(function () {});
   }
 
+  /** Watchlist an den Alarm-Worker (für Kerzenmuster-Push), nur wenn geändert */
+  function syncWatch() {
+    var wl = [];
+    try { wl = (window.App.Data.getWatchlist() || []).slice(0, 60); } catch (e) { return; }
+    var sig = wl.join(',');
+    try { if (localStorage.getItem('alarm_watch_sync_v1') === sig) return; } catch (e) {}
+    api('/watch', { list: wl }).then(function () { try { localStorage.setItem('alarm_watch_sync_v1', sig); } catch (e) {} }).catch(function () {});
+  }
   function startAuto() {
+    setTimeout(syncWatch, 4000);
     clearInterval(auto.tick);
     if (!autoOn()) return;
     var due = function () {
@@ -629,7 +638,7 @@ window.App.Momentum = (function () {
       return (uni || []).filter(function (u) { return u && u.ticker; }).map(function (u) { return { t: u.ticker, n: String(u.name || u.ticker).slice(0, 40), e: u.sector === 'ETF' ? 1 : 0 }; });
     });
   }
-  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, enabled: true }; }
+  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, patIntra: c.patIntra !== false, patDaily: c.patDaily !== false, enabled: true }; }
 
   function enablePush() {
     if (!pushSupported()) return Promise.reject(new Error('Dieses Gerät kann keine Push-Nachrichten empfangen. Tipp: App über „Zum Startbildschirm hinzufügen“ installieren.'));
@@ -665,6 +674,7 @@ window.App.Momentum = (function () {
     return Promise.all([api('/latest').then(function (d) { srv.err = null; return d; }).catch(function (e) { srv.err = e; return null; }), currentSub()])
       .then(function (r) {
         srv.data = r[0]; srv.sub = r[1]; srv.loadedAt = Date.now();
+        syncWatch();
         if (srv.data && srv.data.today) recordSignals(srv.data.today);
         if (srv.data && srv.data.journal) recordSignals(srv.data.journal);     // auch Tage, an denen die App zu war
         // Stop-Treffer, die der Worker bei geschlossener App festgestellt hat, übernehmen
@@ -1030,6 +1040,12 @@ window.App.Momentum = (function () {
         }).join('') + '</div>' +
         '<div class="mom-set" style="margin-top:6px;"><div><b>Stunden-Anstieg melden</b><small>Einmal je Aktie und Tag (🚀), fallend nur wenn „Fallende Kurse melden“ an ist.</small></div>' +
           '<button type="button" class="ui-switch' + (cfg.hourPush !== false ? ' on' : '') + '" id="mom-hpush" role="switch" aria-checked="' + (cfg.hourPush !== false) + '" aria-label="Stunden-Anstieg melden an/aus"></button></div>' +
+        '<div style="font-size:.78rem;font-weight:700;margin:14px 0 2px;">Kerzenmuster melden</div>' +
+        '<div style="font-size:.68rem;color:var(--text-dim);line-height:1.5;">Für deine Watchlist, gekaufte Positionen und heute aufgefallene Aktien – prüft der Alarm-Worker auch bei geschlossener App. Nur bullische ▲ und bärische ▼ Muster.</div>' +
+        '<div class="mom-set"><div><b>5-Min.-Kerzen</b><small>Während der Handelszeit, reihum bis zu 8 Aktien je Lauf.</small></div>' +
+          '<button type="button" class="ui-switch' + (cfg.patIntra !== false ? ' on' : '') + '" id="mom-pati" role="switch" aria-checked="' + (cfg.patIntra !== false) + '" aria-label="5-Min.-Kerzenmuster an/aus"></button></div>' +
+        '<div class="mom-set"><div><b>Tageskerze nach Börsenschluss</b><small>Xetra ab 17:40, USA ab 22:05 Uhr.</small></div>' +
+          '<button type="button" class="ui-switch' + (cfg.patDaily !== false ? ' on' : '') + '" id="mom-patd" role="switch" aria-checked="' + (cfg.patDaily !== false) + '" aria-label="Tageskerzen-Muster an/aus"></button></div>' +
         '<div style="font-size:.7rem;color:var(--text-dim);line-height:1.5;margin-top:6px;">Kleiner = früher, aber mehr Fehlsignale. Höchstens ' + cfg.maxPerDay + ' Meldungen je Aktie, Richtung und Tag, frühestens ' + cfg.gapMin + ' Min. nach der letzten und nur bei neuem Hoch bzw. Tief.</div>' +
         pushHtml() +
       '</div>' +
@@ -1170,6 +1186,10 @@ window.App.Momentum = (function () {
     });
     c.querySelectorAll('[data-mom-hour]').forEach(function (b) {
       b.onclick = function () { var lc = localCfg(); lc.hourMin = Number(b.getAttribute('data-mom-hour')); saveCfg(lc); pushCfg(); renderRising(c); };
+    });
+    [['#mom-pati', 'patIntra'], ['#mom-patd', 'patDaily']].forEach(function (x) {
+      var b = c.querySelector(x[0]);
+      if (b) b.onclick = function () { var lc = localCfg(); lc[x[1]] = lc[x[1]] === false; saveCfg(lc); pushCfg(); syncWatch(); renderRising(c); };
     });
     var hp = c.querySelector('#mom-hpush');
     if (hp) hp.onclick = function () { var lc = localCfg(); lc.hourPush = lc.hourPush === false; saveCfg(lc); pushCfg(); renderRising(c); };

@@ -24,6 +24,7 @@
  *   POST /unsubscribe { endpoint }
  *   POST /tickers     { tickers: [{t,n,e}] }             – Tickerliste aus der App
  *   POST /cfg         { enabled, minRise, notifyDown }
+ *   POST /watch       { list: [tickers] }                – Watchlist (Kerzenmuster-Push)
  *   POST /alerts      { list: [{id, t, target, dir}] }   – Kursalarme der App (Zielkurs in EUR), Push beim Erreichen
  *   POST /positions   { list: [{t, entry, stop, sold}] }  – heute gekaufte Aktien (Stop-Alarm, Schluss-Erinnerung)
  *   POST /test        Test-Nachricht an alle Geräte
@@ -43,7 +44,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type, X-App-Key'
 };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
-const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true };
+const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true };
 const FMODES = ['off', 'mark', 'filter'];
 let REQ = 0;                       // Abfragen in diesem Lauf (Gratis-Tarif: höchstens 50)
 const BATCH = 20, PARALLEL = 6, MAX_DEVICES = 10;
@@ -105,7 +106,7 @@ function markets(d) {
     us: wk(ny) && ny.hm >= 9 * 60 + 45 && ny.hm <= 16 * 60,
     // US vorbörslich: 4:15–9:30 New York = 10:15–15:30 deutscher Zeit (Handel z. B. bei Trade Republic möglich)
     usPre: wk(ny) && ny.hm >= 4 * 60 + 15 && ny.hm < 9 * 60 + 30,
-    day: be.date, euStart: be.dayStart, usStart: ny.dayStart, beHm: be.hm, beWk: wk(be)
+    day: be.date, euStart: be.dayStart, usStart: ny.dayStart, beHm: be.hm, beWk: wk(be), nyHm: ny.hm, nyWk: wk(ny)
   };
 }
 function region(t) {
@@ -362,6 +363,131 @@ function warnText(sg, cfg) {
   return w.length ? ' · ' + w.join(', ') : '';
 }
 
+// ---------------------------------------------------------------------------------------------------
+// Kerzenmuster (gleiche Regeln wie js/candle-patterns.js in der App)
+// ---------------------------------------------------------------------------------------------------
+function detectPatterns(cd, from) {
+  const n = cd.length, out = [];
+  if (n < 8) return out;
+  const o = cd.map((x) => x.o), h = cd.map((x) => x.h), l = cd.map((x) => x.l), c = cd.map((x) => x.c);
+  const tr = cd.map((x, k) => k ? Math.max(x.h - x.l, Math.abs(x.h - cd[k - 1].c), Math.abs(x.l - cd[k - 1].c)) : x.h - x.l);
+  const atr = (i) => { let s = 0, m = 0; for (let j = Math.max(0, i - 14); j < i; j++) { s += tr[j]; m++; } return m ? s / m : (h[i] - l[i]) || 1; };
+  const body = (i) => Math.abs(c[i] - o[i]), rng = (i) => h[i] - l[i];
+  const upSh = (i) => h[i] - Math.max(o[i], c[i]), loSh = (i) => Math.min(o[i], c[i]) - l[i];
+  const green = (i) => c[i] > o[i], red = (i) => c[i] < o[i];
+  const trend = (i, a) => { if (i < 6) return 0; const d = (c[i - 1] - c[i - 6]) / a; return d <= -1.5 ? -1 : d >= 1.5 ? 1 : 0; };
+  const big = (j) => body(j) >= 0.6 * atr(j) && body(j) >= 0.5 * rng(j);
+  for (let i = Math.max(6, from || 0); i < n; i++) {
+    const a = atr(i), r = rng(i), b = body(i), t = trend(i, a);
+    let name = null, bias = 'neutral', st = 1;
+    if (!(r > 0) || !(a > 0)) continue;
+    if (i >= 2 && red(i - 2) && big(i - 2) && body(i - 1) <= 0.35 * body(i - 2) && green(i) && c[i] > (o[i - 2] + c[i - 2]) / 2 && trend(i - 1, a) < 0) { name = 'Morning Star'; bias = 'bull'; st = 3; }
+    else if (i >= 2 && green(i - 2) && big(i - 2) && body(i - 1) <= 0.35 * body(i - 2) && red(i) && c[i] < (o[i - 2] + c[i - 2]) / 2 && trend(i - 1, a) > 0) { name = 'Evening Star'; bias = 'bear'; st = 3; }
+    else if (i >= 2 && green(i) && green(i - 1) && green(i - 2) && big(i) && big(i - 1) && big(i - 2) && c[i] > c[i - 1] && c[i - 1] > c[i - 2] &&
+      o[i] > o[i - 1] && o[i] <= c[i - 1] && o[i - 1] > o[i - 2] && o[i - 1] <= c[i - 2] && upSh(i) <= 0.3 * b) { name = 'Drei weiße Soldaten'; bias = 'bull'; st = 2; }
+    else if (i >= 2 && red(i) && red(i - 1) && red(i - 2) && big(i) && big(i - 1) && big(i - 2) && c[i] < c[i - 1] && c[i - 1] < c[i - 2] &&
+      o[i] < o[i - 1] && o[i] >= c[i - 1] && o[i - 1] < o[i - 2] && o[i - 1] >= c[i - 2] && loSh(i) <= 0.3 * b) { name = 'Drei schwarze Krähen'; bias = 'bear'; st = 2; }
+    else if (red(i - 1) && green(i) && o[i] <= c[i - 1] && c[i] >= o[i - 1] && b > body(i - 1) && b >= 0.5 * a && t < 0) { name = 'Bullisches Engulfing'; bias = 'bull'; st = 3; }
+    else if (green(i - 1) && red(i) && o[i] >= c[i - 1] && c[i] <= o[i - 1] && b > body(i - 1) && b >= 0.5 * a && t > 0) { name = 'Bärisches Engulfing'; bias = 'bear'; st = 3; }
+    else if (red(i - 1) && big(i - 1) && green(i) && o[i] <= c[i - 1] && c[i] > (o[i - 1] + c[i - 1]) / 2 && c[i] < o[i - 1] && t < 0) { name = 'Piercing Line'; bias = 'bull'; st = 2; }
+    else if (green(i - 1) && big(i - 1) && red(i) && o[i] >= c[i - 1] && c[i] < (o[i - 1] + c[i - 1]) / 2 && c[i] > o[i - 1] && t > 0) { name = 'Dark Cloud Cover'; bias = 'bear'; st = 2; }
+    else if (red(i - 1) && big(i - 1) && Math.max(o[i], c[i]) < o[i - 1] && Math.min(o[i], c[i]) > c[i - 1] && b <= 0.5 * body(i - 1) && t < 0) { name = 'Bullisches Harami'; bias = 'bull'; st = 1; }
+    else if (green(i - 1) && big(i - 1) && Math.max(o[i], c[i]) < c[i - 1] && Math.min(o[i], c[i]) > o[i - 1] && b <= 0.5 * body(i - 1) && t > 0) { name = 'Bärisches Harami'; bias = 'bear'; st = 1; }
+    else if (r >= 0.8 * a && loSh(i) >= 2 * b && loSh(i) >= 0.55 * r && upSh(i) <= 0.2 * r && t < 0) { name = 'Hammer'; bias = 'bull'; st = 2; }
+    else if (r >= 0.8 * a && loSh(i) >= 2 * b && loSh(i) >= 0.55 * r && upSh(i) <= 0.2 * r && t > 0) { name = 'Hanging Man'; bias = 'bear'; st = 1; }
+    else if (r >= 0.8 * a && upSh(i) >= 2 * b && upSh(i) >= 0.55 * r && loSh(i) <= 0.2 * r && t > 0) { name = 'Shooting Star'; bias = 'bear'; st = 2; }
+    else if (r >= 0.8 * a && upSh(i) >= 2 * b && upSh(i) >= 0.55 * r && loSh(i) <= 0.2 * r && t < 0) { name = 'Umgekehrter Hammer'; bias = 'bull'; st = 1; }
+    else if (r >= 0.7 * a && b <= 0.08 * r && t !== 0) { name = 'Doji'; bias = 'neutral'; st = 1; }
+    if (!name) continue;
+    const pv = out[out.length - 1];
+    if (pv && pv.name === name && i - pv.i <= 2) continue;
+    out.push({ i, name, bias, st });
+  }
+  return out;
+}
+
+/** OHLC-Kerzen über die Einzelabfrage (spark liefert nur Schlusskurse) */
+async function ohlc(t, range, interval, prePost) {
+  const j = JSON.parse(await fetchText('https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(t) + '?range=' + range + '&interval=' + interval + (prePost ? '&includePrePost=true' : ''), { 'Accept': 'application/json' }, 8000));
+  const r = j && j.chart && j.chart.result && j.chart.result[0];
+  if (!r || !r.timestamp) return [];
+  const q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {}, out = [];
+  for (let i = 0; i < r.timestamp.length; i++) {
+    const c = q.close && q.close[i];
+    if (!(c > 0)) continue;
+    const o = (q.open && q.open[i]) || c;
+    out.push({ ts: r.timestamp[i], o, h: Math.max((q.high && q.high[i]) || c, o, c), l: Math.min((q.low && q.low[i]) || c, o, c), c });
+  }
+  return out;
+}
+
+/**
+ * Kerzenmuster für deine Watchlist, gekaufte Positionen und heute aufgefallene Aktien:
+ * - 5-Min.-Kerzen während der Handelszeit (reihum, so viele wie das Abfrage-Limit erlaubt)
+ * - Tageskerze einmal nach Börsenschluss (Xetra ab 17:40, USA ab 22:05 deutscher Zeit)
+ */
+async function patternRun(kv, cfg, mk, pre, now, extraT, budget) {
+  const parts = [];
+  if (budget <= 0 || (cfg.patIntra === false && cfg.patDaily === false)) return parts;
+  const watch = await kvGet(kv, 'watch', { list: [] });
+  const set = [...new Set((watch.list || []).concat(extraT || []))].slice(0, 60);
+  if (!set.length) return parts;
+  const key = 'pat:' + mk.day;
+  const st = await kvGet(kv, key, { cur: 0, last: {}, daily: {} });
+  const nowS = Math.floor(now.getTime() / 1000);
+  const hits = [];
+  // 1) Tageskerzen nach Börsenschluss
+  const euDaily = mk.beWk && mk.beHm >= 17 * 60 + 40 && mk.beHm < 19 * 60;
+  const usDaily = mk.nyWk && mk.nyHm >= 16 * 60 + 5 && mk.nyHm < 18 * 60;
+  if (cfg.patDaily !== false && (euDaily || usDaily)) {
+    const due = set.filter((t) => !st.daily[t] && ((euDaily && region(t) === 'eu') || (usDaily && region(t) === 'us'))).slice(0, budget);
+    budget -= due.length;
+    const res = await Promise.allSettled(due.map((t) => ohlc(t, '3mo', '1d')));
+    res.forEach((r, k) => {
+      const t = due[k];
+      st.daily[t] = 1;
+      if (r.status !== 'fulfilled' || r.value.length < 10) return;
+      const cd = r.value;
+      detectPatterns(cd, cd.length - 1).forEach((p) => { if (p.bias !== 'neutral') hits.push({ t, name: p.name, bias: p.bias, tf: 'Tag' }); });
+    });
+  }
+  // 2) 5-Min.-Kerzen während der Handelszeit
+  if (cfg.patIntra !== false && budget > 0) {
+    const live = set.filter((t) => { const rg = region(t); return (rg === 'eu' && mk.eu) || (rg === 'us' && (mk.us || pre)); });
+    if (live.length) {
+      const take = Math.min(budget, live.length, 8), pick = [];
+      for (let k = 0; k < take; k++) pick.push(live[(st.cur + k) % live.length]);
+      st.cur = (st.cur + take) % live.length;
+      const res = await Promise.allSettled(pick.map((t) => ohlc(t, '1d', '5m', region(t) === 'us' && pre && !mk.us)));
+      res.forEach((r, k) => {
+        const t = pick[k];
+        if (r.status !== 'fulfilled') return;
+        let cd = r.value;
+        if (cd.length && cd[cd.length - 1].ts + 300 > nowS) cd = cd.slice(0, -1);   // laufende Kerze nicht werten
+        if (cd.length < 8) return;
+        const last = st.last[t] || 0;
+        // Erster Blick heute: nur die letzten 2 fertigen Kerzen, danach alles seit der letzten Prüfung
+        detectPatterns(cd, last ? Math.max(6, cd.length - 12) : cd.length - 2).forEach((p) => {
+          if (cd[p.i].ts <= last || p.bias === 'neutral') return;
+          hits.push({ t, name: p.name, bias: p.bias, tf: '5 Min.', ts: cd[p.i].ts });
+        });
+        st.last[t] = cd[cd.length - 1].ts;
+      });
+    }
+  }
+  await kv.put(key, JSON.stringify(st), { expirationTtl: 2 * 86400 });
+  if (hits.length) {
+    const ico = (h) => h.bias === 'bull' ? '▲' : '▼';
+    const one = hits.length === 1;
+    parts.push({
+      title: '🕯️ ' + (one ? hits[0].t + ' ' + hits[0].name + ' (' + hits[0].tf + ')' : hits.length + ' Kerzenmuster'),
+      line: hits.slice(0, 5).map((h) => ico(h) + ' ' + h.t + ' ' + h.name + ' (' + h.tf + (h.ts ? ', ' + new Date(h.ts * 1000).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' }) : '') + ')').join('\n'),
+      url: one ? './#/stock/' + encodeURIComponent(hits[0].t) + '/chart' : null
+    });
+  }
+  return parts;
+}
+
 /** Handelswährung je Aktie (für Kursalarme in EUR), im KV gemerkt; höchstens 6 neue Abfragen je Lauf */
 async function alertCurrencies(kv, tickers) {
   const out = {};
@@ -398,7 +524,19 @@ async function run(env, manual) {
   if (!manual && cfg.fTrend !== 'off' && mk.beWk && mk.beHm >= 6 * 60 + 30 && mk.beHm < 9 * 60 + 15 && all && all.list) {
     await prepTrend(kv, all.list, mk, 30);
   }
-  if (!manual && (!cfg.enabled || (!mk.eu && !mk.us && !pre))) return { skipped: true };
+  if (!manual && (!cfg.enabled || (!mk.eu && !mk.us && !pre))) {
+    // Börsen zu: nur die Tageskerzen-Muster nach Börsenschluss prüfen
+    if (cfg.enabled && cfg.patDaily !== false) {
+      const pos0 = await kvGet(kv, 'pos:' + mk.day, { list: [] });
+      const pp = await patternRun(kv, cfg, mk, false, now, (pos0.list || []).filter((p) => !p.sold).map((p) => p.t), 40 - REQ);
+      if (pp.length) {
+        const msg = { title: pp.map((x) => x.title).join(' · '), body: pp.map((x) => x.line).join('\n'), url: pp[0].url || './#/rising', tag: 'muster-' + now.getTime(), at: now.toISOString() };
+        await kv.put('msg', JSON.stringify(msg), { expirationTtl: 86400 });
+        await pushAll(kv);
+      }
+    }
+    return { skipped: true };
+  }
 
   if (!all || !all.list || !all.list.length) {
     const r = { at: now.toISOString(), error: 'Noch keine Tickerliste – einmal die App-Seite „Letzte 5 Min.“ öffnen.', signals: [], falls: [] };
@@ -635,14 +773,19 @@ async function run(env, manual) {
 
   let pushed = 0;
   const parts = [];
+  // Kerzenmuster: Watchlist + offene Positionen + heute aufgefallene steigende Aktien
+  const patExtra = (pos.list || []).filter((p) => !p.sold).map((p) => p.t)
+    .concat(Object.keys(day.seen || {}).filter((t) => day.seen[t].dir !== 'down').slice(0, 20));
+  const patParts = await patternRun(kv, cfg, mk, pre, now, patExtra, Math.max(0, 44 - REQ - Math.min(MAX_DEVICES, 3))).catch(() => []);
   const eurS = (v) => Number(v).toFixed(2).replace('.', ',') + ' €';
   alertHits.forEach((h) => parts.push({ title: '🔔 ' + h.a.t + ' ' + (h.a.dir === 'above' ? 'über ' : 'unter ') + eurS(h.a.target), line: h.a.t + ' jetzt ' + eurS(h.px) + ' (Kursalarm)' }));
   stopHits.forEach((p) => parts.push({ title: '🛑 ' + p.t + ' unter deinem Stop', line: p.t + ' ' + String(p.hitPx).replace('.', ',') + ' – Stop war ' + String(p.stop).replace('.', ',') }));
   hourFresh.slice(0, 4).forEach((x) => parts.push({ title: (x.r60 > 0 ? '🚀 ' : '🔻 ') + x.t + ' ' + fmt(x.r60) + ' in 1 Std.', line: x.t + ' ' + fmt(x.r60) + ' in der letzten Stunde · Tag ' + fmt(x.day) + (x.pre ? ' (vorbörslich)' : '') }));
   if (hourFresh.length > 4) parts.push({ title: '+' + (hourFresh.length - 4) + ' weitere', line: hourFresh.slice(4, 10).map((x) => x.t).join(', ') + ' ebenfalls stark in 1 Std.' });
   reminders.forEach((r) => parts.push({ title: '⏰ ' + r.label + ' schließt in 15 Min.', line: (r.mine ? 'Deine Positionen: ' : 'Heute gemeldet: ') + r.list.slice(0, 6).join(', ') + ' – verkaufen?' }));
+  patParts.forEach((x) => parts.push(x));
   if (parts.length && !fresh.length) {
-    const msg = { title: parts.map((x) => x.title).join(' · '), body: parts.map((x) => x.line).join('\n'), url: './#/rising', tag: 'alarm-' + now.getTime(), at: now.toISOString() };
+    const msg = { title: parts.map((x) => x.title).join(' · '), body: parts.map((x) => x.line).join('\n'), url: parts.length === 1 && parts[0].url ? parts[0].url : './#/rising', tag: 'alarm-' + now.getTime(), at: now.toISOString() };
     await kv.put('msg', JSON.stringify(msg), { expirationTtl: 86400 });
     pushed = await pushAll(kv);
   }
@@ -723,6 +866,8 @@ async function saveCfg(kv, body) {
   ['fMarket', 'fVol', 'fTrend'].forEach((k) => { if (FMODES.indexOf(body[k]) !== -1) cur[k] = body[k]; });
   if (Number(body.hourMin) >= 1 && Number(body.hourMin) <= 30) cur.hourMin = Number(body.hourMin);
   if (typeof body.hourPush === 'boolean') cur.hourPush = body.hourPush;
+  if (typeof body.patIntra === 'boolean') cur.patIntra = body.patIntra;
+  if (typeof body.patDaily === 'boolean') cur.patDaily = body.patDaily;
   if (isFinite(body.minRise)) cur.minRise = Math.min(5, Math.max(0.3, Number(body.minRise)));
   await kv.put('cfg', JSON.stringify(cur));
   return cur;
@@ -742,7 +887,8 @@ async function route(path, request, env) {
     return json({ latest, today: (day.log || []).slice(0, 150), journal: (await kvGet(kv, 'journal', [])).slice(0, 400), seen: day.seen || {}, positions: pos.list || [], cfg: Object.assign({}, DEFAULT_CFG, cfg), devices: subs.length,
       tickers: tk && tk.list ? tk.list.length : 0, tickersAt: tk && tk.ts,
       alerts: (al.list || []).length, alertsFired: al.fired || {},
-      trend: (await kvGet(kv, 'trend:' + mk.day, { i: 0, map: {} })).i || 0, open: { eu: mk.eu, us: mk.us, usPre: mk.usPre } });
+      trend: (await kvGet(kv, 'trend:' + mk.day, { i: 0, map: {} })).i || 0,
+      watch: ((await kvGet(kv, 'watch', { list: [] })).list || []).length, open: { eu: mk.eu, us: mk.us, usPre: mk.usPre } });
   }
 
   if (request.method !== 'POST') return json({ error: 'Unbekannt' }, 404);
@@ -773,6 +919,12 @@ async function route(path, request, env) {
     return json({ ok: true, count: tl.length });
   }
   if (path === '/cfg') return json({ ok: true, cfg: await saveCfg(kv, body) });
+  if (path === '/watch') {
+    // Watchlist der App (für Kerzenmuster-Push)
+    const list = (Array.isArray(body.list) ? body.list : []).map((t) => String(t || '').toUpperCase()).filter((t) => /^[A-Z0-9.\-^=]{1,15}$/.test(t)).slice(0, 60);
+    await kv.put('watch', JSON.stringify({ list, ts: Date.now() }));
+    return json({ ok: true, watch: list.length });
+  }
   if (path === '/alerts') {
     // Kursalarme der App: [{id, t, target (EUR), dir: above|below}] – ausgelöste merkt sich der Worker
     const list = (Array.isArray(body.list) ? body.list : []).filter((a) => a && a.id && /^[A-Z0-9.\-^=]{1,15}$/.test(String(a.t || '').toUpperCase()) && Number(a.target) > 0).slice(0, 100)
