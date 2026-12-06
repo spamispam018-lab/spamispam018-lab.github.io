@@ -12,7 +12,8 @@ window.App.StockChart = (function () {
   var currentPeriod = '1Y';
   var candleWeeks = 52;                 // Zeitraum in Wochen (26 / 52 / 104), auch für Tageskerzen
   var candleMode = 'W';                 // 'D' = Tageskerzen, 'W' = Wochenkerzen
-  try { candleMode = localStorage.getItem('chart_candle_mode_v1') === 'D' ? 'D' : 'W'; } catch (e) {}
+  try { var cm0 = localStorage.getItem('chart_candle_mode_v1'); candleMode = cm0 === 'D' || cm0 === 'I' ? cm0 : 'W'; } catch (e) {}
+  var intraTimer = 0;
   var dailyCache = {};                  // Ticker -> { at, candles } (echte Tageskerzen vom Kurs-Proxy)
   var PROXY = 'https://yahoo-proxy.spamispam018.workers.dev';
   var vwapWindow = 20; // 0 = Aus, sonst Anzahl Handelstage (z. B. 20, 50, 200)
@@ -232,6 +233,31 @@ window.App.StockChart = (function () {
         return out;
       });
   }
+  /** 5-Minuten-Kerzen des aktuellen bzw. letzten Handelstags, in Euro umgerechnet */
+  function loadIntraday(ticker) {
+    return fetch(PROXY + '/?ticker=' + encodeURIComponent(ticker) + '&interval=5m&range=1d&t=' + Date.now())
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        var res = d && d.chart && d.chart.result && d.chart.result[0];
+        if (!res || !res.timestamp) throw new Error('leer');
+        var m = res.meta || {}, q = (res.indicators.quote || [{}])[0] || {};
+        var L = window.App.Live;
+        var divP = L && L.getFxDivisor ? L.getFxDivisor(m.currency) : Promise.resolve(1);
+        return divP.catch(function () { return 1; }).then(function (div) {
+          var out = [];
+          for (var i = 0; i < res.timestamp.length; i++) {
+            var cl = q.close && q.close[i];
+            if (!(cl > 0)) continue;
+            var o = (q.open && q.open[i]) || cl, h = (q.high && q.high[i]) || cl, l = (q.low && q.low[i]) || cl;
+            out.push({ ts: res.timestamp[i], o: o / div, h: Math.max(h, o, cl) / div, l: Math.min(l, o, cl) / div, c: cl / div, v: (q.volume && q.volume[i]) || 0 });
+          }
+          var tp = m.currentTradingPeriod && m.currentTradingPeriod.regular, nowS = Date.now() / 1000;
+          return { candles: out, prev: (m.chartPreviousClose || m.previousClose || 0) / div, live: !!(tp && nowS < tp.end && nowS > tp.start) };
+        });
+      });
+  }
+  function hhmm(ts) { return new Date(ts * 1000).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }
+
   /** Ersatz ohne Proxy: Kerzen nur aus Schlusskursen (Eröffnung = Vortagesschluss) */
   function closeCandles(hist) {
     var out = [], prev = null;
@@ -248,6 +274,10 @@ window.App.StockChart = (function () {
     if (!canvas) return;
     var title = container.querySelector('#candle-title'), leg = container.querySelector('#candle-legend'), info = container.querySelector('#candle-info');
     var daily = candleMode === 'D';
+    clearTimeout(intraTimer);
+    var rp = container.querySelector('#candle-range-pills');
+    if (rp) rp.style.display = candleMode === 'I' ? 'none' : '';
+    if (candleMode === 'I') { drawIntraday(container, canvas, currency, stock, title, leg, info); return; }
     if (title) title.textContent = daily ? 'Tageskerzen' : 'Wochenkerzen';
     if (leg) leg.innerHTML = legendItem('#10b981', daily ? 'Tag im Plus' : 'Woche im Plus') + legendItem('#ef4444', daily ? 'Tag im Minus' : 'Woche im Minus') +
       legendItem(COLORS.sma50, daily ? '20-Tage-Linie' : '10-Wochen-Linie') + '<span class="legend-item" style="color:var(--text-dim);">Zwei Finger = zoomen</span>';
@@ -276,6 +306,31 @@ window.App.StockChart = (function () {
     }).catch(function () {
       if (candleMode === 'D' && document.body.contains(canvas)) paint(closeCandles(hist), ' · nur Schlusskurse');
     });
+  }
+  function drawIntraday(container, canvas, currency, stock, title, leg, info) {
+    if (title) title.textContent = 'Heute (5-Min.-Kerzen)';
+    if (leg) leg.innerHTML = legendItem('#10b981', '5 Min. im Plus') + legendItem('#ef4444', '5 Min. im Minus') + legendItem(COLORS.vwap, 'VWAP') +
+      legendItem('rgba(148,163,184,.8)', 'Vortagesschluss') + '<span class="legend-item" style="color:var(--text-dim);">Zwei Finger = zoomen</span>';
+    var t = stock && stock.ticker;
+    if (!t) return;
+    if (info) info.textContent = 'lädt…';
+    loadIntraday(t).then(function (r) {
+      if (candleMode !== 'I' || !document.body.contains(canvas)) return;
+      var cs = r.candles;
+      if (!cs.length) { if (info) info.textContent = 'keine Kurse'; return; }
+      var pv = 0, vv = 0, vw = cs.map(function (c) { var tp = (c.h + c.l + c.c) / 3; pv += tp * c.v; vv += c.v; return vv > 0 ? pv / vv : null; });
+      var prevLine = cs.map(function () { return r.prev || null; });
+      window.App.Charts.zoomable(canvas, 'renderCandleChart', {
+        candles: cs,
+        labels: cs.map(function (c) { return hhmm(c.ts); }),
+        lines: [{ values: vw, color: COLORS.vwap }].concat(r.prev ? [{ values: prevLine, color: 'rgba(148,163,184,.6)' }] : []),
+        formatY: function (v) { return window.App.Format.currency(v, currency, v < 20 ? 2 : 0); }
+      }, { minSpan: 6 });
+      var last = cs[cs.length - 1], chg = r.prev ? (last.c / r.prev - 1) * 100 : 0;
+      var day = new Date(cs[0].ts * 1000).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
+      if (info) info.textContent = (r.live ? 'Live' : day) + ' · ' + (chg >= 0 ? '+' : '') + window.App.Format.number(chg, 1) + ' % · ' + hhmm(last.ts) + ' Uhr';
+      if (r.live) intraTimer = setTimeout(function () { if (candleMode === 'I' && document.body.contains(canvas)) drawIntraday(container, canvas, currency, stock, title, leg, info); }, 120000);
+    }).catch(function () { if (info) info.textContent = 'Kurse nicht verfügbar'; });
   }
   function deDay(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.'; }
 
@@ -548,9 +603,10 @@ window.App.StockChart = (function () {
       '<div id="chart-analyse-slot"></div>' +
 
       '<div class="card">' +
-        '<div class="card-header-dotted"><span class="card-title" id="candle-title">' + (candleMode === 'D' ? 'Tageskerzen' : 'Wochenkerzen') + '</span><span class="period-tag" id="candle-info">—</span></div>' +
+        '<div class="card-header-dotted"><span class="card-title" id="candle-title">' + (candleMode === 'D' ? 'Tageskerzen' : candleMode === 'I' ? 'Heute (5-Min.-Kerzen)' : 'Wochenkerzen') + '</span><span class="period-tag" id="candle-info">—</span></div>' +
         '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">' +
         '<div class="pill-group" id="candle-mode-pills">' +
+          '<button class="pill-btn ' + (candleMode === 'I' ? 'active' : '') + '" data-cmode="I">Heute</button>' +
           '<button class="pill-btn ' + (candleMode === 'D' ? 'active' : '') + '" data-cmode="D">Tag</button>' +
           '<button class="pill-btn ' + (candleMode === 'W' ? 'active' : '') + '" data-cmode="W">Woche</button>' +
         '</div>' +
@@ -646,7 +702,8 @@ window.App.StockChart = (function () {
     });
     container.querySelectorAll('#candle-mode-pills .pill-btn').forEach(function (pill) {
       pill.onclick = function () {
-        candleMode = pill.getAttribute('data-cmode') === 'D' ? 'D' : 'W';
+        var cm = pill.getAttribute('data-cmode');
+        candleMode = cm === 'D' || cm === 'I' ? cm : 'W';
         try { localStorage.setItem('chart_candle_mode_v1', candleMode); } catch (e) {}
         container.querySelectorAll('#candle-mode-pills .pill-btn').forEach(function (b) { b.classList.toggle('active', b === pill); });
         drawCandles(container, hist, cur, stock);
@@ -1009,6 +1066,7 @@ window.App.StockChart = (function () {
       { title: 'KUV-Historie', id: 'chart.peband', label: 'Bewertungs-Historie', desc: 'KGV bzw. KUV der letzten 5 Jahre im Vergleich' },
       { title: 'Wochenkerzen', id: 'chart.candles', desc: 'Tages- oder Wochenkerzen, zoombar' },
       { title: 'Tageskerzen', id: 'chart.candles', desc: 'Tages- oder Wochenkerzen, zoombar' },
+      { title: 'Heute (5-Min.-Kerzen)', id: 'chart.candles', desc: 'Kerzen von heute, Tages- oder Wochenkerzen, zoombar' },
       { title: 'Chart-Score', id: 'chart.score', desc: 'Gesamtbewertung des Chartbilds (0–100)' },
       { title: 'Marktzyklus-Phase', id: 'chart.cycle', desc: 'In welcher Phase des Zyklus steht die Aktie?' },
       { title: 'Muster & Chart Tools', id: 'chart.patterns', desc: 'Chartmuster, Kerzenmuster und Zeichenwerkzeuge' },

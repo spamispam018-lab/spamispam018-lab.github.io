@@ -647,7 +647,8 @@ window.App.Live = (function () {
     clearAll: clearAll,
     applyItem: applyItem,
     applyUniverse: applyUniverse,
-    applyStock: applyStock
+    applyStock: applyStock,
+    getFxDivisor: getFxDivisor
   };
   return api;
 })();
