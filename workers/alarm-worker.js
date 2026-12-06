@@ -44,7 +44,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type, X-App-Key'
 };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
-const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true };
+const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0 };
 const FMODES = ['off', 'mark', 'filter'];
 let REQ = 0;                       // Abfragen in diesem Lauf (Gratis-Tarif: höchstens 50)
 const BATCH = 20, PARALLEL = 6, MAX_DEVICES = 10;
@@ -344,15 +344,29 @@ async function volInfo(t, prePost) {
 }
 
 /** Markierungen am Signal; ok = true/false/null (unbekannt) je Filter */
-function tagSignal(sg, idxDay, tr) {
+function tagSignal(sg, idxDay, tr, earn) {
   const up = sg.dir === 'up';
   sg.mkt = idxDay == null ? null : up ? idxDay > 0 : idxDay < 0;
   sg.idx = idxDay == null ? null : Math.round(idxDay * 100) / 100;
   sg.trend = tr ? tr.d : null;
   sg.tOk = tr ? (up ? tr.d === 'u' : tr.d === 'd') : null;
+  // Relative Stärke: Tagesveränderung der Aktie minus Index (steigend: muss stärker sein als der Markt)
+  sg.rs = idxDay == null ? null : Math.round((sg.day - idxDay) * 100) / 100;
+  sg.rsOk = sg.rs == null ? null : up ? sg.rs > 0 : sg.rs < 0;
+  // Quartalszahlen heute oder am nächsten Handelstag: großes Sprungrisiko
+  sg.earn = earn || null;
+  sg.eOk = earn === undefined ? null : !earn;
+}
+/** Qualität: wie viele der bekannten Prüfungen bestanden sind (★ von max. 5) */
+function quality(sg) {
+  const ks = [sg.mkt, sg.tOk, sg.vOk, sg.rsOk, sg.eOk].filter((v) => v === true || v === false);
+  sg.q = ks.filter((v) => v === true).length;
+  sg.qMax = ks.length;
+  return sg.q;
 }
 function filtered(sg, cfg) {
-  return (cfg.fMarket === 'filter' && sg.mkt === false) || (cfg.fTrend === 'filter' && sg.tOk === false) || (cfg.fVol === 'filter' && sg.vOk === false);
+  return (cfg.fMarket === 'filter' && sg.mkt === false) || (cfg.fTrend === 'filter' && sg.tOk === false) || (cfg.fVol === 'filter' && sg.vOk === false) ||
+    (cfg.fRS === 'filter' && sg.rsOk === false) || (cfg.fEarn === 'filter' && sg.eOk === false);
 }
 function warnText(sg, cfg) {
   const w = [];
@@ -360,6 +374,9 @@ function warnText(sg, cfg) {
   if (cfg.fTrend !== 'off' && sg.tOk === false) w.push('gegen den Trend');
   if (cfg.fVol !== 'off' && sg.vOk === false) w.push('wenig Volumen');
   if (cfg.fVol !== 'off' && sg.vOk === true) w.push('Volumen ' + String(sg.rvol).replace('.', ',') + '×');
+  if (cfg.fRS !== 'off' && sg.rsOk === false) w.push('schwächer als der Markt');
+  if (cfg.fEarn !== 'off' && sg.earn) w.push('Zahlen ' + sg.earn);
+  if (sg.qMax) w.push('★' + sg.q + '/' + sg.qMax);
   return w.length ? ' · ' + w.join(', ') : '';
 }
 
@@ -468,7 +485,7 @@ async function patternRun(kv, cfg, mk, pre, now, extraT, budget) {
         const last = st.last[t] || 0;
         // Erster Blick heute: nur die letzten 2 fertigen Kerzen, danach alles seit der letzten Prüfung
         detectPatterns(cd, last ? Math.max(6, cd.length - 12) : cd.length - 2).forEach((p) => {
-          if (cd[p.i].ts <= last || p.bias === 'neutral') return;
+          if (cd[p.i].ts <= last || p.bias === 'neutral' || p.st < 2) return;      // schwache Muster auf 5 Min. sind Rauschen
           hits.push({ t, name: p.name, bias: p.bias, tf: '5 Min.', ts: cd[p.i].ts });
         });
         st.last[t] = cd[cd.length - 1].ts;
@@ -617,10 +634,25 @@ async function run(env, manual) {
   found.sort((a, b) => b.score - a.score);
   const trendSt = cfg.fTrend !== 'off' ? await kvGet(kv, 'trend:' + mk.day, { i: 0, map: {} }) : { map: {} };
   const idxDay = (sym) => { const x = data[sym], lp = lastPrice(x); return lp && x.prev ? (lp / x.prev - 1) * 100 : null; };
+  // Quartalszahlen: Datum aus der App-Tickerliste (heute / nächster Handelstag)
+  const edOf = {};
+  all.list.forEach((x) => { if (x.ed) edOf[x.t] = x.ed; });
+  const addDays = (iso, k) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
+  const nextTd = (iso) => { let d = addDays(iso, 1); while ([0, 6].indexOf(new Date(d + 'T12:00:00Z').getUTCDay()) !== -1) d = addDays(d, 1); return d; };
+  const nyDay = new Date((mk.usStart + 12 * 3600) * 1000).toISOString().slice(0, 10);
+  const nowSec = Math.floor(now.getTime() / 1000);
   found.forEach((sg) => {
     const rg = region(sg.t);
     const iSym = rg === 'us' ? (sg.pre ? IDX.pre : IDX.us) : IDX.eu;
-    tagSignal(sg, cfg.fMarket !== 'off' ? idxDay(iSym) : null, trendSt.map[sg.t]);
+    const dd = rg === 'us' ? nyDay : mk.day, ed = edOf[sg.t];
+    const earn = cfg.fEarn === 'off' ? null : ed === undefined ? undefined : ed === dd ? 'heute' : ed === nextTd(dd) ? 'morgen' : '';
+    tagSignal(sg, cfg.fMarket !== 'off' || cfg.fRS !== 'off' ? idxDay(iSym) : null, trendSt.map[sg.t], earn);
+    if (cfg.fRS === 'off') { sg.rs = null; sg.rsOk = null; }
+    if (cfg.fMarket === 'off') sg.mkt = null;
+    // Alter des letzten Kurses (Yahoo ist teils verzögert)
+    const ts = data[sg.t] && data[sg.t].ts;
+    if (ts && ts.length) { sg.dataTs = ts[ts.length - 1]; sg.ageMin = Math.max(0, Math.round((nowSec - sg.dataTs) / 60)); }
+    quality(sg);
   });
 
   // Tageszähler: höchstens maxPerDay je Aktie und Richtung, Abstand gapMin, nur bei neuem Hoch/Tief
@@ -652,7 +684,9 @@ async function run(env, manual) {
     });
   }
   cand.forEach(({ sg, key, c }) => {
+    quality(sg);
     if (filtered(sg, cfg)) return;
+    if (cfg.minQ > 0 && sg.qMax && sg.q < Math.min(cfg.minQ, sg.qMax)) return;      // zu wenige Prüfungen bestanden
     day.counts[key] = { n: c.n + 1, ts: Date.now(), px: sg.px };
     sg.nr = c.n + 1; sg.at = now.toISOString();
     fresh.push(sg);
@@ -856,14 +890,16 @@ async function pushAll(kv) {
 function cleanTickers(list) {
   if (!Array.isArray(list)) return null;
   return list.filter((x) => x && /^[A-Z0-9.\-^=]{1,15}$/.test(String(x.t || '').toUpperCase()))
-    .slice(0, 1500).map((x) => ({ t: String(x.t).toUpperCase(), n: String(x.n || x.t).slice(0, 40), e: x.e ? 1 : 0 }));
+    .slice(0, 1500).map((x) => ({ t: String(x.t).toUpperCase(), n: String(x.n || x.t).slice(0, 40), e: x.e ? 1 : 0,
+      ed: /^\d{4}-\d\d-\d\d$/.test(String(x.ed || '')) ? x.ed : undefined, s: x.s ? String(x.s).slice(0, 30) : undefined }));
 }
 async function saveCfg(kv, body) {
   const cur = Object.assign({}, DEFAULT_CFG, await kvGet(kv, 'cfg', {}));
   if (typeof body.enabled === 'boolean') cur.enabled = body.enabled;
   if (typeof body.notifyDown === 'boolean') cur.notifyDown = body.notifyDown;
   if (typeof body.usPre === 'boolean') cur.usPre = body.usPre;
-  ['fMarket', 'fVol', 'fTrend'].forEach((k) => { if (FMODES.indexOf(body[k]) !== -1) cur[k] = body[k]; });
+  ['fMarket', 'fVol', 'fTrend', 'fRS', 'fEarn'].forEach((k) => { if (FMODES.indexOf(body[k]) !== -1) cur[k] = body[k]; });
+  if (Number(body.minQ) >= 0 && Number(body.minQ) <= 5) cur.minQ = Number(body.minQ);
   if (Number(body.hourMin) >= 1 && Number(body.hourMin) <= 30) cur.hourMin = Number(body.hourMin);
   if (typeof body.hourPush === 'boolean') cur.hourPush = body.hourPush;
   if (typeof body.patIntra === 'boolean') cur.patIntra = body.patIntra;
