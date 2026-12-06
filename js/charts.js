@@ -598,6 +598,23 @@ window.App.Charts = (function () {
       ctx.stroke();
     });
 
+    // Kerzenmuster: Dreieck unter (bullisch) bzw. über (bärisch) der Kerze, Punkt bei neutral
+    (opts.markers || []).forEach(function (m) {
+      var cc = candles[m.index];
+      if (!cc) return;
+      var x = xOf(m.index), sz = Math.max(3, Math.min(5, step * 0.4));
+      ctx.save();
+      ctx.fillStyle = m.type === 'bull' ? '#22c55e' : m.type === 'bear' ? '#f43f5e' : '#f59e0b';
+      ctx.strokeStyle = 'rgba(0,0,0,.4)';
+      ctx.lineWidth = 0.6;
+      ctx.beginPath();
+      if (m.type === 'bull') { var yb = yOf(cc.l) + 4; ctx.moveTo(x, yb); ctx.lineTo(x - sz, yb + sz * 1.6); ctx.lineTo(x + sz, yb + sz * 1.6); }
+      else if (m.type === 'bear') { var yt = yOf(cc.h) - 4; ctx.moveTo(x, yt); ctx.lineTo(x - sz, yt - sz * 1.6); ctx.lineTo(x + sz, yt - sz * 1.6); }
+      else { ctx.arc(x, yOf(cc.h) - 6, sz * 0.7, 0, Math.PI * 2); }
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.restore();
+    });
+
     ctx.font = '10px ' + THEME.fontFamily;
     ctx.fillStyle = THEME.textColor;
     ctx.textAlign = 'center';

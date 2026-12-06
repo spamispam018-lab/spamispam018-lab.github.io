@@ -285,10 +285,12 @@ window.App.StockChart = (function () {
       var sma = smaSeries(bars.map(function (w) { return w.c; }), daily ? 20 : 10);
       var take = Math.min(daily ? Math.round(candleWeeks * 5) : candleWeeks, bars.length);
       var shown = bars.slice(-take);
+      var marks = candlePatterns(container, shown, function (b) { return daily ? deDate(b.date) : 'Woche ab ' + deDate(b.key || b.date); }, daily);
       window.App.Charts.zoomable(canvas, 'renderCandleChart', {
         candles: shown,
         labels: shown.map(function (w) { return daily ? deDay(w.date) : shortLabel(w.date); }),
         lines: [{ values: sma.slice(-take), color: COLORS.sma50 }],
+        markers: marks,
         formatY: function (v) { return window.App.Format.currency(v, currency, 0); }
       }, { minSpan: 10 });
       if (info && shown.length) {
@@ -320,8 +322,10 @@ window.App.StockChart = (function () {
       if (!cs.length) { if (info) info.textContent = 'keine Kurse'; return; }
       var pv = 0, vv = 0, vw = cs.map(function (c) { var tp = (c.h + c.l + c.c) / 3; pv += tp * c.v; vv += c.v; return vv > 0 ? pv / vv : null; });
       var prevLine = cs.map(function () { return r.prev || null; });
+      var marks = candlePatterns(container, cs, function (b) { return hhmm(b.ts) + ' Uhr'; }, true);
       window.App.Charts.zoomable(canvas, 'renderCandleChart', {
         candles: cs,
+        markers: marks,
         labels: cs.map(function (c) { return hhmm(c.ts); }),
         lines: [{ values: vw, color: COLORS.vwap }].concat(r.prev ? [{ values: prevLine, color: 'rgba(148,163,184,.6)' }] : []),
         formatY: function (v) { return window.App.Format.currency(v, currency, v < 20 ? 2 : 0); }
@@ -331,6 +335,25 @@ window.App.StockChart = (function () {
       if (info) info.textContent = (r.live ? 'Live' : day) + ' · ' + (chg >= 0 ? '+' : '') + window.App.Format.number(chg, 1) + ' % · ' + hhmm(last.ts) + ' Uhr';
       if (r.live) intraTimer = setTimeout(function () { if (candleMode === 'I' && document.body.contains(canvas)) drawIntraday(container, canvas, currency, stock, title, leg, info); }, 120000);
     }).catch(function () { if (info) info.textContent = 'Kurse nicht verfügbar'; });
+  }
+  /** Kerzenmuster erkennen: Markierungen für den Chart + Liste unter dem Chart */
+  function candlePatterns(container, bars, whenFn, unit) {
+    var CP = window.App.CandlePatterns, box = container.querySelector('#candle-patterns');
+    var found = CP ? CP.detect(bars) : [];
+    var markers = found.map(function (p) { return { index: p.i, type: p.bias }; });
+    if (box) {
+      var recent = found.slice(-6).reverse();
+      box.innerHTML = '<div class="cp-head">Erkannte Kerzenmuster <span>(' + found.length + ' im Zeitraum)</span></div>' +
+        (recent.length ? recent.map(function (p) {
+          var col = p.bias === 'bull' ? 'var(--bullish)' : p.bias === 'bear' ? 'var(--bearish)' : '#f59e0b';
+          return '<div class="cp-row"><span class="cp-dot" style="background:' + col + ';"></span><div><b>' + p.name + '</b>' +
+            '<span class="cp-when"> · ' + whenFn(bars[p.i]) + (p.i >= bars.length - 2 ? ' · <b style="color:' + col + ';">aktuell</b>' : '') + '</span>' +
+            '<div class="cp-info">' + p.info + '</div></div></div>';
+        }).join('') : '<div class="cp-info" style="padding:4px 0;">Keine Muster in diesem Zeitraum.</div>') +
+        '<div class="cp-info" style="margin-top:6px;">▲ grün = bullisch, ▼ rot = bärisch, ● = Unentschlossenheit. Muster sind Hinweise, keine Garantie – am besten mit Trend und Volumen zusammen lesen.' +
+        (unit ? ' Push bei neuen Mustern: Markt › Letzte 5 Min. › Einstellungen.' : '') + '</div>';
+    }
+    return markers;
   }
   function deDay(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.'; }
 
@@ -620,6 +643,7 @@ window.App.StockChart = (function () {
           '<canvas id="chart-tab-candles" style="width: 100%; height: 240px; display: block;"></canvas>' +
         '</div>' +
         '<div class="legend-row" id="candle-legend"></div>' +
+        '<div id="candle-patterns"></div>' +
       '</div>' +
 
       '<div class="card">' +

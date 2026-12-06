@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'aktien-app-v26';
+var CACHE_NAME = 'aktien-app-v27';
 var NETWORK_TIMEOUT_MS = 4000;   // danach Cache verwenden (schwaches Netz)
 
 var APP_SHELL = [
@@ -25,7 +25,7 @@ var APP_SHELL = [
   './js/format.js', './js/theme.js', './js/live-prices.js', './js/data.js', './js/transactions.js',
   './js/charts.js', './js/stock-score.js', './js/glossary.js', './js/ui.js', './js/router.js', './js/export.js',
   './js/command-palette.js', './js/pwa.js', './js/screener.js', './js/market.js', './js/watchlist.js',
-  './js/news.js', './js/stock-overview.js', './js/chart-analyse.js', './js/stock-chart.js',
+  './js/news.js', './js/stock-overview.js', './js/chart-analyse.js', './js/candle-patterns.js', './js/stock-chart.js',
   './js/stock-forecast.js', './js/stock-peers.js', './js/stock-fairvalue.js', './js/stock-insider.js',
   './js/stock-analyst.js', './js/stock-financials.js', './js/stock-institutional.js', './js/stock-options.js',
   './js/quant.js', './js/stock-risk.js', './js/strategy-saved.js', './js/stock-strategy.js', './js/strategy-scanner.js', './js/autopick.js', './js/momentum.js',
