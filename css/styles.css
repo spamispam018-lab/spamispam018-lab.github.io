@@ -1610,7 +1610,10 @@ button.segbar-btn.active { background: var(--bg-tertiary); }
 .ptr-ind .ptr-ico { display: inline-block; font-size: 1rem; }
 .ptr-ind.loading .ptr-ico { animation: ptrspin .8s linear infinite; }
 @keyframes ptrspin { to { transform: rotate(360deg); } }
-body { overscroll-behavior-y: contain; }
+/* Seite nicht als Ganzes zoomen oder nachfedern lassen – sonst wandern Kopf- und Fußleiste beim Wischen mit.
+   Diagramme zoomen selbst (zwei Finger), deshalb hier kein Browser-Zoom. */
+html, body { overscroll-behavior-y: none; }
+html { touch-action: pan-x pan-y; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 .pill-ref { font-size: .62em; font-weight: 600; opacity: .75; margin-left: 1px; }
 .dt-perf-ref { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: .72rem; color: var(--text-muted); margin: -8px 0 10px; }
 .dt-perf-ref:empty { display: none; }
