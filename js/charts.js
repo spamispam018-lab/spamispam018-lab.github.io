@@ -748,12 +748,182 @@ window.App.Charts = (function () {
     });
   }
 
+  /* ======================================================================================
+   * Zoom für alle Index-basierten Diagramme: zwei Finger = zoomen, ein Finger seitwärts = verschieben,
+   * Doppeltippen = zurück. Desktop: Strg/⌘ + Mausrad bzw. Trackpad-Pinch, Doppelklick = zurück.
+   * ====================================================================================== */
+  function padLeft(arr, n) {
+    if (!Array.isArray(arr) || arr.length >= n) return arr;
+    var out = new Array(n - arr.length);
+    for (var i = 0; i < out.length; i++) out[i] = null;
+    return out.concat(arr);
+  }
+  function seriesLen(fn, o) {
+    if (fn === 'renderCandleChart') return (o.candles || []).length;
+    if (fn === 'renderMultiLineChart') return Math.max.apply(null, [0].concat((o.series || []).map(function (s) { return (s.values || []).length; })));
+    if (fn === 'renderLineChart') return (o.values || []).length;
+    if (fn === 'renderBandChart') return (o.peValues || []).length;
+    return (o.labels || []).length;
+  }
+  function sliceOpts(o, n, a, b) {
+    var r = Object.assign({}, o);
+    ['labels', 'candles', 'values', 'bars', 'peValues', 'shade'].forEach(function (k) {
+      if (Array.isArray(r[k])) r[k] = padLeft(r[k], n).slice(a, b);
+    });
+    ['series', 'lines', 'overlays'].forEach(function (k) {
+      if (Array.isArray(r[k])) r[k] = r[k].map(function (s) { return Object.assign({}, s, { values: padLeft(s.values || [], n).slice(a, b) }); });
+    });
+    if (Array.isArray(r.markers)) r.markers = r.markers.filter(function (m) { return m.index >= a && m.index < b; }).map(function (m) { return Object.assign({}, m, { index: m.index - a }); });
+    return r;
+  }
+  function zDraw(canvas) {
+    var z = canvas._z;
+    if (!z) return;
+    var full = z.a <= 0 && z.b >= z.n;
+    api[z.fn](canvas, full ? z.opts : sliceOpts(z.opts, z.n, z.a, z.b));
+    if (!full) {
+      var ctx = canvas.getContext('2d'), w = canvas.width / (window.devicePixelRatio || 1);
+      ctx.save();
+      ctx.font = '600 10px ' + THEME.fontFamily;
+      ctx.textAlign = 'right';
+      ctx.textBaseline = 'top';
+      var txt = '🔍 ' + (z.b - z.a) + ' von ' + z.n + ' · Doppeltippen = alles';
+      var tw = ctx.measureText(txt).width;
+      ctx.fillStyle = 'rgba(15,17,26,0.75)';
+      ctx.fillRect(w - tw - 14, 2, tw + 10, 15);
+      ctx.fillStyle = THEME.purpleLight;
+      ctx.fillText(txt, w - 9, 4);
+      ctx.restore();
+    }
+    if (typeof z.onView === 'function') z.onView(z.a, z.b, z.n);
+  }
+  function zSet(canvas, a, b) {
+    var z = canvas._z, minSpan = Math.min(z.n, Math.max(8, z.minSpan || 8));
+    var span = Math.max(minSpan, Math.min(z.n, Math.round(b - a)));
+    a = Math.round(a);
+    if (a < 0) a = 0;
+    if (a + span > z.n) a = z.n - span;
+    if (a === z.a && a + span === z.b) return;
+    z.a = a; z.b = a + span;
+    if (!z.raf) z.raf = requestAnimationFrame(function () { z.raf = 0; zDraw(canvas); });
+    zSync(canvas);
+  }
+  // Diagramme einer Gruppe (z. B. Kurs, EMA, RSI, MACD derselben Aktie) zoomen gemeinsam
+  var zGroups = {};
+  function zSync(canvas) {
+    var z = canvas._z;
+    if (!z || !z.group) return;
+    zGroups[z.group] = (zGroups[z.group] || []).filter(function (c) { return document.body.contains(c); });
+    zGroups[z.group].forEach(function (c) {
+      var p = c._z;
+      if (c === canvas || !p || p.n !== z.n || (p.a === z.a && p.b === z.b)) return;
+      p.a = z.a; p.b = z.b;
+      if (!p.raf) p.raf = requestAnimationFrame(function () { p.raf = 0; zDraw(c); });
+    });
+  }
+  function zBind(canvas) {
+    if (canvas._zBound) return;
+    canvas._zBound = true;
+    canvas.style.touchAction = 'pan-y';
+    var pts = {}, pinch = null, drag = null, lastTap = 0, lastTapX = 0;
+    var areaFrac = function (clientX) {
+      var r = canvas.getBoundingClientRect(), left = 45, right = 14;
+      return Math.max(0, Math.min(1, (clientX - r.left - left) / Math.max(1, r.width - left - right)));
+    };
+    canvas.addEventListener('pointerdown', function (e) {
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var ids = Object.keys(pts), z = canvas._z;
+      if (!z) return;
+      if (ids.length === 2) {
+        var p1 = pts[ids[0]], p2 = pts[ids[1]];
+        pinch = { d0: Math.abs(p1.x - p2.x) || 1, a0: z.a, b0: z.b, fc: areaFrac((p1.x + p2.x) / 2) };
+        drag = null;
+      } else if (ids.length === 1) {
+        drag = { x0: e.clientX, y0: e.clientY, a0: z.a, b0: z.b, moved: false };
+      }
+    });
+    canvas.addEventListener('pointermove', function (e) {
+      if (!pts[e.pointerId]) return;
+      pts[e.pointerId] = { x: e.clientX, y: e.clientY };
+      var z = canvas._z, ids = Object.keys(pts);
+      if (!z) return;
+      if (pinch && ids.length >= 2) {
+        var p1 = pts[ids[0]], p2 = pts[ids[1]], d = Math.abs(p1.x - p2.x) || 1;
+        var span0 = pinch.b0 - pinch.a0, span = span0 * pinch.d0 / d, center = pinch.a0 + pinch.fc * span0;
+        zSet(canvas, center - pinch.fc * span, center - pinch.fc * span + span);
+        e.preventDefault();
+      } else if (drag && (z.a > 0 || z.b < z.n)) {
+        var dx = e.clientX - drag.x0, dy = e.clientY - drag.y0;
+        if (!drag.moved && Math.abs(dx) < 6) return;
+        if (!drag.moved && Math.abs(dy) > Math.abs(dx)) { drag = null; return; }
+        drag.moved = true;
+        var r = canvas.getBoundingClientRect(), spanD = drag.b0 - drag.a0;
+        var shift = -dx / Math.max(1, r.width - 59) * spanD;
+        zSet(canvas, drag.a0 + shift, drag.b0 + shift);
+        e.preventDefault();
+      }
+    });
+    var up = function (e) {
+      var was = pts[e.pointerId];
+      delete pts[e.pointerId];
+      if (Object.keys(pts).length < 2) pinch = null;
+      if (e.type === 'pointerup' && was && !pinch && (!drag || !drag.moved)) {
+        var now = Date.now();
+        if (now - lastTap < 320 && Math.abs(e.clientX - lastTapX) < 30) {
+          var z = canvas._z;
+          if (z && (z.a > 0 || z.b < z.n)) { z.a = 0; z.b = z.n; zDraw(canvas); zSync(canvas); }
+          lastTap = 0;
+        } else { lastTap = now; lastTapX = e.clientX; }
+      }
+      if (!Object.keys(pts).length) drag = null;
+    };
+    canvas.addEventListener('pointerup', up);
+    canvas.addEventListener('pointercancel', up);
+    canvas.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') up(e); });
+    canvas.addEventListener('wheel', function (e) {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      var z = canvas._z;
+      if (!z) return;
+      e.preventDefault();
+      var f = areaFrac(e.clientX), span = z.b - z.a, ns = span * Math.exp(e.deltaY * 0.01), c = z.a + f * span;
+      zSet(canvas, c - f * ns, c - f * ns + ns);
+    }, { passive: false });
+    canvas.addEventListener('dblclick', function () { var z = canvas._z; if (z) { z.a = 0; z.b = z.n; zDraw(canvas); zSync(canvas); } });
+  }
+  // Nach Größenänderung (auch beim Aufklappen einer Karte) zoombare Diagramme neu zeichnen
+  var zAll = [], zResizeT = 0;
+  window.addEventListener('resize', function () {
+    clearTimeout(zResizeT);
+    zResizeT = setTimeout(function () {
+      zAll = zAll.filter(function (c) { return document.body.contains(c); });
+      zAll.forEach(function (c) { if (c.getBoundingClientRect().width > 0) zDraw(c); });
+    }, 60);
+  });
+  /** Diagramm zeichnen und zoombar machen. Bei neuen Daten mit anderer Länge wird der Zoom zurückgesetzt. */
+  function zoomable(canvas, fn, opts, extra) {
+    if (!canvas || !api[fn]) return;
+    var n = seriesLen(fn, opts || {});
+    var z = canvas._z || (canvas._z = { a: 0, b: n });
+    z.fn = fn; z.opts = opts; z.onView = extra && extra.onView; z.minSpan = extra && extra.minSpan;
+    if (z.n !== n || (extra && extra.reset)) { z.n = n; z.a = 0; z.b = n; }
+    z.group = extra && extra.group;
+    if (z.group) {
+      var g = zGroups[z.group] = (zGroups[z.group] || []).filter(function (c) { return document.body.contains(c) && c !== canvas; });
+      g.push(canvas);
+      var peer = g.filter(function (c) { return c !== canvas && c._z && c._z.n === n; })[0];   // neues Diagramm übernimmt den Zoom der Gruppe
+      if (peer && !(extra && extra.reset)) { z.a = peer._z.a; z.b = peer._z.b; }
+    }
+    zBind(canvas);
+    if (zAll.indexOf(canvas) === -1) zAll.push(canvas);
+    zDraw(canvas);
+  }
+
   function dimColor(canvas) {
     var css = getComputedStyle(canvas);
     return css.getPropertyValue('--text-dim').trim() || '#94a3b8';
   }
 
-  return {
+  var api = {
     renderLineChart: renderLineChart,
     renderMultiLineChart: renderMultiLineChart,
     renderIndicatorChart: renderIndicatorChart,
@@ -762,6 +932,8 @@ window.App.Charts = (function () {
     renderDonutChart: renderDonutChart,
     renderStackedBarChart: renderStackedBarChart,
     renderRadarChart: renderRadarChart,
-    renderBandChart: renderBandChart
+    renderBandChart: renderBandChart,
+    zoomable: zoomable
   };
+  return api;
 })();

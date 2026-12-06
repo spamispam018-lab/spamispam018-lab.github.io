@@ -10,7 +10,11 @@ window.App.StockChart = (function () {
   'use strict';
 
   var currentPeriod = '1Y';
-  var candleWeeks = 52;
+  var candleWeeks = 52;                 // Zeitraum in Wochen (26 / 52 / 104), auch für Tageskerzen
+  var candleMode = 'W';                 // 'D' = Tageskerzen, 'W' = Wochenkerzen
+  try { candleMode = localStorage.getItem('chart_candle_mode_v1') === 'D' ? 'D' : 'W'; } catch (e) {}
+  var dailyCache = {};                  // Ticker -> { at, candles } (echte Tageskerzen vom Kurs-Proxy)
+  var PROXY = 'https://yahoo-proxy.spamispam018.workers.dev';
   var vwapWindow = 20; // 0 = Aus, sonst Anzahl Handelstage (z. B. 20, 50, 200)
   var emaPair = '12-26'; // 'schnell-langsam' in Handelstagen
 
@@ -194,26 +198,86 @@ window.App.StockChart = (function () {
     return out;
   }
 
-  function drawCandles(container, hist, currency) {
+  /** Tageskerzen mit Eröffnung/Hoch/Tief vom Kurs-Proxy (2 Jahre), auf die App-Währung umgerechnet */
+  function loadDaily(ticker, hist) {
+    var c = dailyCache[ticker];
+    if (c && Date.now() - c.at < 15 * 60000) return Promise.resolve(c.candles);
+    return fetch(PROXY + '/?ticker=' + encodeURIComponent(ticker) + '&interval=1d&range=2y&t=' + Date.now())
+      .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+      .then(function (d) {
+        var res = d && d.chart && d.chart.result && d.chart.result[0];
+        if (!res || !res.timestamp) throw new Error('leer');
+        var off = (res.meta && res.meta.gmtoffset) || 0, q = (res.indicators.quote || [{}])[0] || {};
+        var out = [];
+        for (var i = 0; i < res.timestamp.length; i++) {
+          var o = q.open && q.open[i], h = q.high && q.high[i], l = q.low && q.low[i], cl = q.close && q.close[i];
+          if (!(cl > 0)) continue;
+          if (!(o > 0)) o = cl;
+          out.push({ date: new Date((res.timestamp[i] + off) * 1000).toISOString().slice(0, 10), o: o, h: Math.max(h || cl, o, cl), l: Math.min(l || cl, o, cl), c: cl });
+        }
+        // Letzter Tag: Schlusskurs fehlt bei Yahoo oft im Tagesbalken -> aus meta
+        var m = res.meta || {};
+        if (m.regularMarketPrice > 0 && m.regularMarketTime) {
+          var md = new Date((m.regularMarketTime + off) * 1000).toISOString().slice(0, 10);
+          var last = out[out.length - 1];
+          if (last && last.date === md) { last.c = m.regularMarketPrice; last.h = Math.max(last.h, last.c); last.l = Math.min(last.l, last.c); }
+        }
+        // Umrechnen: Kurse der App (meist EUR) / Yahoo-Kurse (Handelswährung) an gleichen Tagen
+        var byDate = {};
+        hist.forEach(function (p) { byDate[p.date] = p.close; });
+        var ratios = out.filter(function (x) { return byDate[x.date] > 0; }).slice(-60).map(function (x) { return byDate[x.date] / x.c; }).sort(function (a, b) { return a - b; });
+        var f = ratios.length ? ratios[Math.floor(ratios.length / 2)] : 1;
+        if (Math.abs(f - 1) > 0.002) out.forEach(function (x) { x.o *= f; x.h *= f; x.l *= f; x.c *= f; });
+        dailyCache[ticker] = { at: Date.now(), candles: out };
+        return out;
+      });
+  }
+  /** Ersatz ohne Proxy: Kerzen nur aus Schlusskursen (Eröffnung = Vortagesschluss) */
+  function closeCandles(hist) {
+    var out = [], prev = null;
+    hist.forEach(function (p) {
+      var o = prev != null ? prev : p.close;
+      out.push({ date: p.date, o: o, h: Math.max(o, p.close), l: Math.min(o, p.close), c: p.close });
+      prev = p.close;
+    });
+    return out;
+  }
+
+  function drawCandles(container, hist, currency, stock) {
     var canvas = container.querySelector('#chart-tab-candles');
     if (!canvas) return;
-    var weeks = weeklyCandles(hist);
-    var sma = smaSeries(weeks.map(function (w) { return w.c; }), 10);
-    var take = Math.min(candleWeeks, weeks.length);
-    var shown = weeks.slice(-take);
-    window.App.Charts.renderCandleChart(canvas, {
-      candles: shown,
-      labels: shown.map(function (w) { return shortLabel(w.date); }),
-      lines: [{ values: sma.slice(-take), color: COLORS.sma50 }],
-      formatY: function (v) { return window.App.Format.currency(v, currency, 0); }
+    var title = container.querySelector('#candle-title'), leg = container.querySelector('#candle-legend'), info = container.querySelector('#candle-info');
+    var daily = candleMode === 'D';
+    if (title) title.textContent = daily ? 'Tageskerzen' : 'Wochenkerzen';
+    if (leg) leg.innerHTML = legendItem('#10b981', daily ? 'Tag im Plus' : 'Woche im Plus') + legendItem('#ef4444', daily ? 'Tag im Minus' : 'Woche im Minus') +
+      legendItem(COLORS.sma50, daily ? '20-Tage-Linie' : '10-Wochen-Linie') + '<span class="legend-item" style="color:var(--text-dim);">Zwei Finger = zoomen</span>';
+    var paint = function (bars, note) {
+      var sma = smaSeries(bars.map(function (w) { return w.c; }), daily ? 20 : 10);
+      var take = Math.min(daily ? Math.round(candleWeeks * 5) : candleWeeks, bars.length);
+      var shown = bars.slice(-take);
+      window.App.Charts.zoomable(canvas, 'renderCandleChart', {
+        candles: shown,
+        labels: shown.map(function (w) { return daily ? deDay(w.date) : shortLabel(w.date); }),
+        lines: [{ values: sma.slice(-take), color: COLORS.sma50 }],
+        formatY: function (v) { return window.App.Format.currency(v, currency, 0); }
+      }, { minSpan: 10 });
+      if (info && shown.length) {
+        var lastC = shown[shown.length - 1];
+        var chg = daily ? (shown.length > 1 ? (lastC.c / shown[shown.length - 2].c - 1) * 100 : 0) : (lastC.o ? (lastC.c / lastC.o - 1) * 100 : 0);
+        info.textContent = (daily ? 'Letzter Tag: ' : 'Laufende Woche: ') + (chg >= 0 ? '+' : '') + window.App.Format.number(chg, 1) + ' %' + (note || '');
+      }
+    };
+    if (!daily) { paint(weeklyCandles(hist)); return; }
+    var t = stock && stock.ticker;
+    if (!t) { paint(closeCandles(hist), ' · nur Schlusskurse'); return; }
+    if (!dailyCache[t]) { paint(closeCandles(hist), ' · lädt…'); }
+    loadDaily(t, hist).then(function (c) {
+      if (candleMode === 'D' && document.body.contains(canvas)) paint(c);
+    }).catch(function () {
+      if (candleMode === 'D' && document.body.contains(canvas)) paint(closeCandles(hist), ' · nur Schlusskurse');
     });
-    var info = container.querySelector('#candle-info');
-    if (info && shown.length) {
-      var lastC = shown[shown.length - 1];
-      var chg = lastC.o ? (lastC.c / lastC.o - 1) * 100 : 0;
-      info.textContent = 'Laufende Woche: ' + (chg >= 0 ? '+' : '') + window.App.Format.number(chg, 1) + ' %';
-    }
   }
+  function deDay(iso) { return iso.slice(8, 10) + '.' + iso.slice(5, 7) + '.'; }
 
   function shortLabel(iso) {
     var d = String(iso || '');
@@ -484,16 +548,22 @@ window.App.StockChart = (function () {
       '<div id="chart-analyse-slot"></div>' +
 
       '<div class="card">' +
-        '<div class="card-header-dotted"><span class="card-title">Wochenkerzen</span><span class="period-tag" id="candle-info">—</span></div>' +
-        '<div class="pill-group" id="candle-range-pills" style="margin-top: 6px;">' +
+        '<div class="card-header-dotted"><span class="card-title" id="candle-title">' + (candleMode === 'D' ? 'Tageskerzen' : 'Wochenkerzen') + '</span><span class="period-tag" id="candle-info">—</span></div>' +
+        '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;">' +
+        '<div class="pill-group" id="candle-mode-pills">' +
+          '<button class="pill-btn ' + (candleMode === 'D' ? 'active' : '') + '" data-cmode="D">Tag</button>' +
+          '<button class="pill-btn ' + (candleMode === 'W' ? 'active' : '') + '" data-cmode="W">Woche</button>' +
+        '</div>' +
+        '<div class="pill-group" id="candle-range-pills">' +
+          '<button class="pill-btn ' + (candleWeeks === 13 ? 'active' : '') + '" data-weeks="13">3M</button>' +
           '<button class="pill-btn ' + (candleWeeks === 26 ? 'active' : '') + '" data-weeks="26">6M</button>' +
           '<button class="pill-btn ' + (candleWeeks === 52 ? 'active' : '') + '" data-weeks="52">1J</button>' +
           '<button class="pill-btn ' + (candleWeeks === 104 ? 'active' : '') + '" data-weeks="104">2J</button>' +
-        '</div>' +
+        '</div></div>' +
         '<div style="height: 240px; width: 100%; position: relative; margin-top: 8px;">' +
           '<canvas id="chart-tab-candles" style="width: 100%; height: 240px; display: block;"></canvas>' +
         '</div>' +
-        '<div class="legend-row">' + legendItem('#10b981', 'Woche im Plus') + legendItem('#ef4444', 'Woche im Minus') + legendItem(COLORS.sma50, '10-Wochen-Linie') + '</div>' +
+        '<div class="legend-row" id="candle-legend"></div>' +
       '</div>' +
 
       '<div class="card">' +
@@ -541,11 +611,11 @@ window.App.StockChart = (function () {
       });
     }
 
-    Charts.renderMultiLineChart(document.getElementById('chart-tab-price'), {
+    Charts.zoomable(document.getElementById('chart-tab-price'), 'renderMultiLineChart', {
       labels: labels,
       series: priceSeries,
       formatY: function (v) { return window.App.Format.currency(v, cur, 0); }
-    });
+    }, { group: 'stock-daily' });
 
     var emaMarkers = [], prevSgn = 0;
     for (var ei = 0; ei < n; ei++) {
@@ -554,7 +624,7 @@ window.App.StockChart = (function () {
       if (prevSgn !== 0 && sgn !== prevSgn && ei >= n - tail) emaMarkers.push({ index: ei - (n - tail), type: sgn > 0 ? 'Buy' : 'Sell' });
       prevSgn = sgn;
     }
-    Charts.renderMultiLineChart(document.getElementById('chart-tab-ema'), {
+    Charts.zoomable(document.getElementById('chart-tab-ema'), 'renderMultiLineChart', {
       labels: labels,
       series: [
         { name: 'Kurs', color: COLORS.price, values: slicedCloses, width: 1.6 },
@@ -563,19 +633,27 @@ window.App.StockChart = (function () {
       ],
       markers: emaMarkers,
       formatY: function (v) { return window.App.Format.currency(v, cur, 0); }
-    });
+    }, { group: 'stock-daily' });
 
-    drawCandles(container, hist, cur);
+    drawCandles(container, hist, cur, stock);
     container.querySelectorAll('#candle-range-pills .pill-btn').forEach(function (pill) {
       pill.onclick = function () {
         candleWeeks = parseInt(pill.getAttribute('data-weeks'), 10) || 52;
         container.querySelectorAll('#candle-range-pills .pill-btn').forEach(function (b) { b.classList.remove('active'); });
         pill.classList.add('active');
-        drawCandles(container, hist, cur);
+        drawCandles(container, hist, cur, stock);
+      };
+    });
+    container.querySelectorAll('#candle-mode-pills .pill-btn').forEach(function (pill) {
+      pill.onclick = function () {
+        candleMode = pill.getAttribute('data-cmode') === 'D' ? 'D' : 'W';
+        try { localStorage.setItem('chart_candle_mode_v1', candleMode); } catch (e) {}
+        container.querySelectorAll('#candle-mode-pills .pill-btn').forEach(function (b) { b.classList.toggle('active', b === pill); });
+        drawCandles(container, hist, cur, stock);
       };
     });
 
-    Charts.renderIndicatorChart(document.getElementById('chart-tab-rsi'), {
+    Charts.zoomable(document.getElementById('chart-tab-rsi'), 'renderIndicatorChart', {
       labels: labels,
       lines: [{ values: rsiArr.slice(-tail), color: COLORS.rsi }],
       refLines: [
@@ -584,9 +662,9 @@ window.App.StockChart = (function () {
       ],
       min: 0, max: 100,
       formatY: function (v) { return String(Math.round(v)); }
-    });
+    }, { group: 'stock-daily' });
 
-    Charts.renderIndicatorChart(document.getElementById('chart-tab-macd'), {
+    Charts.zoomable(document.getElementById('chart-tab-macd'), 'renderIndicatorChart', {
       labels: labels,
       lines: [
         { values: m.line.slice(-tail), color: COLORS.macd },
@@ -595,7 +673,7 @@ window.App.StockChart = (function () {
       bars: m.hist.slice(-tail),
       refLines: [{ value: 0, color: 'rgba(255, 255, 255, 0.25)' }],
       formatY: function (v) { return fmt(v, Math.abs(v) < 10 ? 1 : 0); }
-    });
+    }, { group: 'stock-daily' });
 
     drawPEBand(container, stock, cur);
     fold(container, stock);
@@ -730,7 +808,7 @@ window.App.StockChart = (function () {
       labelEl.textContent = 'Aktuell: ' + window.App.Format.number(currentVal, 1) + ' (' + position + ')';
     }
 
-    window.App.Charts.renderBandChart(canvas, {
+    window.App.Charts.zoomable(canvas, 'renderBandChart', {
       labels: labels,
       peValues: points, 
       bands: [
@@ -929,7 +1007,8 @@ window.App.StockChart = (function () {
       { title: 'EMA-Trend', id: 'chart.ema', desc: 'Schnelle und langsame EMA mit Kreuzungen' },
       { title: 'KGV-Historie', id: 'chart.peband', label: 'Bewertungs-Historie', desc: 'KGV bzw. KUV der letzten 5 Jahre im Vergleich' },
       { title: 'KUV-Historie', id: 'chart.peband', label: 'Bewertungs-Historie', desc: 'KGV bzw. KUV der letzten 5 Jahre im Vergleich' },
-      { title: 'Wochenkerzen', id: 'chart.candles', desc: 'Wochenkerzen mit 10-Wochen-Linie' },
+      { title: 'Wochenkerzen', id: 'chart.candles', desc: 'Tages- oder Wochenkerzen, zoombar' },
+      { title: 'Tageskerzen', id: 'chart.candles', desc: 'Tages- oder Wochenkerzen, zoombar' },
       { title: 'Chart-Score', id: 'chart.score', desc: 'Gesamtbewertung des Chartbilds (0–100)' },
       { title: 'Marktzyklus-Phase', id: 'chart.cycle', desc: 'In welcher Phase des Zyklus steht die Aktie?' },
       { title: 'Muster & Chart Tools', id: 'chart.patterns', desc: 'Chartmuster, Kerzenmuster und Zeichenwerkzeuge' },
