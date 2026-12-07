@@ -570,6 +570,32 @@ window.App.Charts = (function () {
     function xOf(i) { return padding.left + (i + 0.5) * step; }
     function yOf(v) { return padding.top + chartH - ((v - minVal) / (maxVal - minVal)) * chartH; }
 
+    // Zonen (Order Blocks, Fair Value Gaps) und Linien (Flaggen-Kanal) hinter den Kerzen
+    if ((opts.zones && opts.zones.length) || (opts.segments && opts.segments.length)) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(padding.left, padding.top, chartW, chartH); ctx.clip();
+      (opts.zones || []).forEach(function (z) {
+        var x1 = xOf(z.from) - step / 2, x2 = xOf(z.to == null ? candles.length - 1 : z.to) + step / 2;
+        var y1 = yOf(z.top), y2 = yOf(z.bottom);
+        ctx.fillStyle = z.fill || 'rgba(59,130,246,.18)';
+        ctx.fillRect(x1, y1, Math.max(2, x2 - x1), Math.max(1.5, y2 - y1));
+        ctx.strokeStyle = z.stroke || 'rgba(59,130,246,.6)'; ctx.lineWidth = 1;
+        ctx.strokeRect(x1, y1, Math.max(2, x2 - x1), Math.max(1.5, y2 - y1));
+        if (z.label) {
+          ctx.font = '700 9px ' + THEME.fontFamily; ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+          ctx.fillStyle = z.stroke || '#3b82f6';
+          ctx.fillText(z.label, Math.max(padding.left + 2, x1 + 2), y1 - 1);
+        }
+      });
+      (opts.segments || []).forEach(function (g) {
+        ctx.strokeStyle = g.color || 'rgba(255,255,255,.7)'; ctx.lineWidth = g.width || 1.4;
+        ctx.setLineDash(g.dash ? [4, 3] : []);
+        ctx.beginPath(); ctx.moveTo(xOf(g.x1), yOf(g.y1)); ctx.lineTo(xOf(g.x2), yOf(g.y2)); ctx.stroke();
+      });
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     candles.forEach(function (c, i) {
       var up = c.c >= c.o;
       var color = up ? THEME.green : THEME.red;
@@ -791,6 +817,10 @@ window.App.Charts = (function () {
       if (Array.isArray(r[k])) r[k] = r[k].map(function (s) { return Object.assign({}, s, { values: padLeft(s.values || [], n).slice(a, b) }); });
     });
     if (Array.isArray(r.markers)) r.markers = r.markers.filter(function (m) { return m.index >= a && m.index < b; }).map(function (m) { return Object.assign({}, m, { index: m.index - a }); });
+    if (Array.isArray(r.zones)) r.zones = r.zones.filter(function (z) { return (z.to == null || z.to >= a) && z.from < b; })
+      .map(function (z) { return Object.assign({}, z, { from: Math.max(-0.5, z.from - a), to: z.to == null ? null : Math.min(b - a - 1, z.to - a) }); });
+    if (Array.isArray(r.segments)) r.segments = r.segments.filter(function (g) { return Math.max(g.x1, g.x2) >= a && Math.min(g.x1, g.x2) < b; })
+      .map(function (g) { return Object.assign({}, g, { x1: g.x1 - a, x2: g.x2 - a }); });
     return r;
   }
   function zDraw(canvas) {

@@ -84,5 +84,143 @@ window.App.CandlePatterns = (function () {
     return out;
   }
 
-  return { detect: detect, INFO: INFO };
+  /* ----------------------------------------------------------------------------------------
+   * Formationen über mehrere Kerzen: Flaggen, Order Blocks, Fair Value Gaps
+   * (gleiche Regeln im Alarm-Worker: detectStructures)
+   * ---------------------------------------------------------------------------------------- */
+  var SINFO = {
+    'Bull-Flagge': 'Starker Anstieg (Fahnenstange), danach leicht fallender oder seitlicher Kanal mit wenig Rücksetzer. Ausbruch über die obere Kanallinie = Fortsetzung nach oben.',
+    'Bear-Flagge': 'Starker Rückgang, danach leicht steigender Kanal. Bruch der unteren Kanallinie = Fortsetzung nach unten.',
+    'Bullischer Order Block': 'Letzte rote Kerze vor einem kräftigen Anstieg, der ein altes Hoch bricht. Dort lagen offenbar große Kauforders – kehrt der Kurs in diese Zone zurück (Retest), wird oft wieder gekauft.',
+    'Bärischer Order Block': 'Letzte grüne Kerze vor einem kräftigen Rückgang, der ein altes Tief bricht. Rückkehr in die Zone wird oft wieder verkauft.',
+    'Bullisches Fair Value Gap': 'Lücke zwischen dem Hoch von Kerze 1 und dem Tief von Kerze 3 nach einem schnellen Anstieg. Wird oft später „gefüllt“ und dient dann als Unterstützung.',
+    'Bärisches Fair Value Gap': 'Lücke nach einem schnellen Rückgang. Wird oft später gefüllt und dient dann als Widerstand.'
+  };
+  function linfit(xs, ys) {
+    var n = xs.length, sx = 0, sy = 0, sxy = 0, sxx = 0;
+    for (var i = 0; i < n; i++) { sx += xs[i]; sy += ys[i]; sxy += xs[i] * ys[i]; sxx += xs[i] * xs[i]; }
+    var den = n * sxx - sx * sx, b = den ? (n * sxy - sx * sy) / den : 0;
+    return { b: b, a: (sy - b * sx) / n };
+  }
+  /**
+   * Liefert { flags: [...], obs: [...], fvgs: [...] }
+   *  flag: { name, bias, pole: [p, q], from, to, breakout (Index oder null), upper: {a,b}, lower: {a,b} }   Linien: y = a + b·i
+   *  ob:   { name, bias, i, top, bottom, end (Index der Entwertung oder null), retest (Index oder null) }
+   *  fvg:  { name, bias, i, top, bottom, end (gefüllt bei Index oder null) }
+   */
+  function structures(cd) {
+    var n = cd.length, res = { flags: [], obs: [], fvgs: [] };
+    if (n < 12) return res;
+    var o = [], h = [], l = [], c = [], tr = [], atr = [];
+    for (var k = 0; k < n; k++) {
+      o.push(cd[k].o); h.push(cd[k].h); l.push(cd[k].l); c.push(cd[k].c);
+      tr.push(k ? Math.max(h[k] - l[k], Math.abs(h[k] - c[k - 1]), Math.abs(l[k] - c[k - 1])) : h[k] - l[k]);
+    }
+    for (k = 0; k < n; k++) { var s0 = 0, m0 = 0; for (var j0 = Math.max(0, k - 14); j0 < k; j0++) { s0 += tr[j0]; m0++; } atr.push(m0 ? s0 / m0 : tr[k] || 1); }
+
+    // --- Flaggen: Fahnenstange (≥ 3 ATR in ≤ 8 Kerzen), danach 4–20 Kerzen Kanal mit ≤ 50 % Rücksetzer
+    var used = -1;
+    for (var q = 8; q < n - 4; q++) {
+      if (q <= used) continue;
+      [1, -1].forEach(function (dir) {
+        if (q <= used) return;
+        var a = atr[q], p = -1, ext = dir > 0 ? h[q] : l[q];
+        // Stange: von einem Tief (bzw. Hoch) bis q
+        for (var p0 = q - 1; p0 >= Math.max(0, q - 8); p0--) {
+          var mv = dir > 0 ? ext - l[p0] : h[p0] - ext;
+          if (mv >= 3 * a) { p = p0; }
+        }
+        if (p < 0) return;
+        // q muss das Extrem der Stange sein und vom nächsten Bar nicht übertroffen werden
+        if (dir > 0 ? h[q + 1] > h[q] : l[q + 1] < l[q]) return;
+        var pole = dir > 0 ? h[q] - l[p] : h[p] - l[q];
+        var end = -1, brk = null;
+        for (var z = q + 1; z < Math.min(n, q + 21); z++) {
+          var retr = dir > 0 ? (h[q] - l[z]) / pole : (h[z] - l[q]) / pole;
+          if (retr > 0.5) break;                                        // zu tiefer Rücksetzer: keine Flagge
+          var len = z - q;
+          if (len >= 4) {
+            var xs = [], hs = [], ls = [];
+            for (var y = q + 1; y < z; y++) { xs.push(y); hs.push(h[y]); ls.push(l[y]); }
+            if (xs.length >= 3) {
+              var up = linfit(xs, hs), lo = linfit(xs, ls);
+              var slopeOk = dir > 0 ? up.b <= 0.15 * a : lo.b >= -0.15 * a;   // gegen die Stange oder seitwärts
+              var lineV = dir > 0 ? up.a + up.b * z : lo.a + lo.b * z;
+              if (slopeOk && (dir > 0 ? c[z] > lineV && c[z] > Math.max.apply(null, hs.slice(-3)) : c[z] < lineV && c[z] < Math.min.apply(null, ls.slice(-3)))) {
+                end = z - 1; brk = z;
+                res.flags.push({ name: dir > 0 ? 'Bull-Flagge' : 'Bear-Flagge', bias: dir > 0 ? 'bull' : 'bear', pole: [p, q], from: q + 1, to: end, breakout: brk, upper: up, lower: lo, info: SINFO[dir > 0 ? 'Bull-Flagge' : 'Bear-Flagge'] });
+                used = z;
+                return;
+              }
+            }
+          }
+          end = z;
+        }
+        // Noch laufende Flagge am Ende (ohne Ausbruch)
+        if (end === n - 1 && end - q >= 4) {
+          var xs2 = [], hs2 = [], ls2 = [];
+          for (var y2 = q + 1; y2 <= end; y2++) { xs2.push(y2); hs2.push(h[y2]); ls2.push(l[y2]); }
+          var up2 = linfit(xs2, hs2), lo2 = linfit(xs2, ls2);
+          if (dir > 0 ? up2.b <= 0.15 * a : lo2.b >= -0.15 * a) {
+            res.flags.push({ name: dir > 0 ? 'Bull-Flagge' : 'Bear-Flagge', bias: dir > 0 ? 'bull' : 'bear', pole: [p, q], from: q + 1, to: end, breakout: null, upper: up2, lower: lo2, info: SINFO[dir > 0 ? 'Bull-Flagge' : 'Bear-Flagge'] });
+            used = n;
+          }
+        }
+      });
+    }
+
+    // --- Order Blocks: kräftige Bewegung (≥ 1,5 ATR in ≤ 3 Kerzen), die das Hoch/Tief der letzten 10 Kerzen bricht
+    for (var i = 10; i < n - 1; i++) {
+      var a2 = atr[i];
+      var hiPrev = Math.max.apply(null, h.slice(i - 10, i)), loPrev = Math.min.apply(null, l.slice(i - 10, i));
+      var m3 = Math.min(n - 1, i + 2);
+      var maxC = Math.max.apply(null, c.slice(i, m3 + 1)), minC = Math.min.apply(null, c.slice(i, m3 + 1));
+      // bullisch: Anstieg ab Kerze i bricht altes Hoch; OB = letzte rote Kerze bis i
+      if (maxC - o[i] >= 1.5 * a2 && maxC > hiPrev) {
+        for (var b1 = i; b1 >= Math.max(0, i - 3); b1--) {
+          if (c[b1] < o[b1]) {
+            if (!res.obs.some(function (x) { return x.i === b1; })) res.obs.push({ name: 'Bullischer Order Block', bias: 'bull', i: b1, top: h[b1], bottom: l[b1], end: null, retest: null, info: SINFO['Bullischer Order Block'] });
+            break;
+          }
+        }
+      }
+      if (o[i] - minC >= 1.5 * a2 && minC < loPrev) {
+        for (var b2 = i; b2 >= Math.max(0, i - 3); b2--) {
+          if (c[b2] > o[b2]) {
+            if (!res.obs.some(function (x) { return x.i === b2; })) res.obs.push({ name: 'Bärischer Order Block', bias: 'bear', i: b2, top: h[b2], bottom: l[b2], end: null, retest: null, info: SINFO['Bärischer Order Block'] });
+            break;
+          }
+        }
+      }
+    }
+    res.obs.forEach(function (ob) {
+      var left = false;                                                   // Kurs hat die Zone erst verlassen
+      for (var t = ob.i + 1; t < n; t++) {
+        if (ob.bias === 'bull') {
+          if (c[t] < ob.bottom) { ob.end = t; break; }                    // Schluss unter der Zone: entwertet
+          if (!left && l[t] > ob.top) left = true;
+          else if (left && ob.retest == null && l[t] <= ob.top) ob.retest = t;
+        } else {
+          if (c[t] > ob.top) { ob.end = t; break; }
+          if (!left && h[t] < ob.bottom) left = true;
+          else if (left && ob.retest == null && h[t] >= ob.bottom) ob.retest = t;
+        }
+      }
+    });
+
+    // --- Fair Value Gaps: Lücke zwischen Kerze i-2 und i (≥ 0,3 ATR)
+    for (var g = 2; g < n; g++) {
+      var a3 = atr[g];
+      if (l[g] > h[g - 2] && l[g] - h[g - 2] >= 0.3 * a3 && c[g - 1] > o[g - 1]) res.fvgs.push({ name: 'Bullisches Fair Value Gap', bias: 'bull', i: g - 1, top: l[g], bottom: h[g - 2], end: null, info: SINFO['Bullisches Fair Value Gap'] });
+      if (h[g] < l[g - 2] && l[g - 2] - h[g] >= 0.3 * a3 && c[g - 1] < o[g - 1]) res.fvgs.push({ name: 'Bärisches Fair Value Gap', bias: 'bear', i: g - 1, top: l[g - 2], bottom: h[g], end: null, info: SINFO['Bärisches Fair Value Gap'] });
+    }
+    res.fvgs.forEach(function (f) {
+      for (var t = f.i + 2; t < n; t++) {
+        if (f.bias === 'bull' ? l[t] <= f.bottom : h[t] >= f.top) { f.end = t; break; }   // komplett gefüllt
+      }
+    });
+    return res;
+  }
+
+  return { detect: detect, structures: structures, INFO: INFO, SINFO: SINFO };
 })();
