@@ -357,7 +357,7 @@ window.App.StockChart = (function () {
   /** Anzeige-Auswahl für Muster (Kerzen, Order Blocks, Flaggen, Fair Value Gaps) */
   var SHOW_KEY = 'chart_struct_v1';
   function showOpts() {
-    var d = { cdl: true, ob: true, flag: true, fvg: false };
+    var d = { cdl: true, ob: true, flag: true, fvg: false, sup: true };
     try { Object.assign(d, JSON.parse(localStorage.getItem(SHOW_KEY) || '{}')); } catch (e) {}
     return d;
   }
@@ -398,11 +398,23 @@ window.App.StockChart = (function () {
       zones.push({ from: f.i, to: null, top: f.top, bottom: f.bottom, label: 'FVG', fill: bull ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)', stroke: bull ? 'rgba(16,185,129,.55)' : 'rgba(245,158,11,.6)' });
       items.push({ i: f.i, name: f.name, bias: f.bias, info: f.info, when: whenFn(bars[f.i]) + ' · ' + window.App.Format.number(f.bottom, 2) + '–' + window.App.Format.number(f.top, 2) });
     });
+    // Support / Resistance horizontale Linien
+    if (sh.sup && bars.length >= 5) {
+      var lows = bars.map(function (b) { return b.l || b.low || b.c; });
+      var highs = bars.map(function (b) { return b.h || b.high || b.c; });
+      var minL = Math.min.apply(null, lows);
+      var maxH = Math.max.apply(null, highs);
+      // Support (tiefstes Tief)
+      segments.push({ x1: 0, y1: minL, x2: bars.length - 1, y2: minL, color: 'rgba(16,185,129,.7)', width: 1.4, dash: true });
+      // Resistance (höchstes Hoch)
+      segments.push({ x1: 0, y1: maxH, x2: bars.length - 1, y2: maxH, color: 'rgba(244,63,94,.7)', width: 1.4, dash: true });
+      items.push({ i: bars.length - 1, name: 'Support / Resistance', bias: 'neutral', info: 'Grün = Unterstützung (' + window.App.Format.number(minL, 2) + '), Rot = Widerstand (' + window.App.Format.number(maxH, 2) + ')', when: 'im Zeitraum' });
+    }
     if (box) {
       var recent = items.sort(function (x, y) { return y.i - x.i; }).slice(0, 8);
       var chip = function (k, label) { return '<button type="button" class="chip-btn' + (sh[k] ? ' active' : '') + '" data-cshow="' + k + '">' + label + '</button>'; };
       box.innerHTML = '<div class="cp-head">Muster &amp; Formationen <span>(' + items.length + ' im Zeitraum)</span></div>' +
-        '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + '</div>' +
+        '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + chip('sup', 'Support') + '</div>' +
         (recent.length ? recent.map(function (p) {
           var col = p.bias === 'bull' ? 'var(--bullish)' : p.bias === 'bear' ? 'var(--bearish)' : '#f59e0b';
           return '<div class="cp-row"><span class="cp-dot" style="background:' + col + ';"></span><div><b>' + p.name + '</b>' +
@@ -1228,5 +1240,6 @@ window.App.StockChart = (function () {
     _sma: sma, _ema: ema, _rsi: rsi, _macd: macd, _bottom: bottomCheck, _vwap: rollingVwap
   };
 })();
+
 
 
