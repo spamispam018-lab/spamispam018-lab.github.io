@@ -505,9 +505,15 @@ window.App.StockChart = (function () {
     if (bars.length >= 15) {
       var pivots = getPivots(bars, 4, 4);
       var hs = detectHeadShoulders(bars, pivots);
-      if (hs) items.push(hs);
+      if (hs) {
+        hs.when = whenFn(bars[hs.i]);
+        items.push(hs);
+      }
       var dtb = detectDoubleTopBottom(bars, pivots);
-      dtb.forEach(function (p) { items.push(p); });
+      dtb.forEach(function (p) {
+        p.when = whenFn(bars[p.i]);
+        items.push(p);
+      });
     }
 
     // Confidence-Score berechnen und filtern
