@@ -13,7 +13,9 @@ window.App.StockChart = (function () {
   var candleWeeks = 52;                 // Zeitraum in Wochen (26 / 52 / 104), auch für Tageskerzen
   var candleMode = 'W';                 // 'D' = Tageskerzen, 'W' = Wochenkerzen
   try { var cm0 = localStorage.getItem('chart_candle_mode_v1'); candleMode = cm0 === 'D' || cm0 === 'I' ? cm0 : 'W'; } catch (e) {}
-  var intraRange = '6h';              // '30m', '1h', '3h', '6h', 'all' – nur für Heute
+  var intraRange = '6h';
+  var minConf = 50; // Mindest-Confidence für Muster (0-100)
+  try { var mc = localStorage.getItem('chart_min_conf_v1'); if (mc) minConf = parseInt(mc, 10) || 50; } catch (e) {}              // '30m', '1h', '3h', '6h', 'all' – nur für Heute
   try { var ir = localStorage.getItem('chart_intra_range_v1'); if (ir) intraRange = ir; } catch (e) {}
   var intraTimer = 0;
   var dailyCache = {};                  // Ticker -> { at, candles } (echte Tageskerzen vom Kurs-Proxy)
@@ -410,14 +412,33 @@ window.App.StockChart = (function () {
       segments.push({ x1: 0, y1: maxH, x2: bars.length - 1, y2: maxH, color: 'rgba(244,63,94,.7)', width: 1.4, dash: true });
       items.push({ i: bars.length - 1, name: 'Support / Resistance', bias: 'neutral', info: 'Grün = Unterstützung (' + window.App.Format.number(minL, 2) + '), Rot = Widerstand (' + window.App.Format.number(maxH, 2) + ')', when: 'im Zeitraum' });
     }
+
+    // Confidence-Score berechnen und filtern
+    items.forEach(function (p) {
+      var score = 55; // Basis
+      var b = bars[p.i];
+      if (b) {
+        var body = Math.abs((b.c || b.close) - (b.o || b.open));
+        var range = (b.h || b.high) - (b.l || b.low);
+        if (range > 0 && body / range > 0.6) score += 15; // starke Kerze
+        if (b.v && b.v > 0) score += 10; // Volumen vorhanden
+      }
+      if (p.bias === 'bull' || p.bias === 'bear') score += 10;
+      p.conf = Math.min(95, Math.max(30, score));
+    });
+    items = items.filter(function (p) { return (p.conf || 0) >= minConf; });
+
     if (box) {
-      var recent = items.sort(function (x, y) { return y.i - x.i; }).slice(0, 8);
+      var recent = items.sort(function (x, y) { return (y.conf || 0) - (x.conf || 0); }).slice(0, 8);
       var chip = function (k, label) { return '<button type="button" class="chip-btn' + (sh[k] ? ' active' : '') + '" data-cshow="' + k + '">' + label + '</button>'; };
+      var confChip = function (v, label) { return '<button type="button" class="chip-btn' + (minConf === v ? ' active' : '') + '" data-minconf="' + v + '">' + label + '</button>'; };
       box.innerHTML = '<div class="cp-head">Muster &amp; Formationen <span>(' + items.length + ' im Zeitraum)</span></div>' +
         '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + chip('sup', 'Support') + '</div>' +
+        '<div class="mom-chips" style="margin-bottom:8px; font-size:0.75rem;">Mindest-Confidence: ' + confChip(30, '30%') + confChip(50, '50%') + confChip(70, '70%') + '</div>' +
         (recent.length ? recent.map(function (p) {
           var col = p.bias === 'bull' ? 'var(--bullish)' : p.bias === 'bear' ? 'var(--bearish)' : '#f59e0b';
-          return '<div class="cp-row"><span class="cp-dot" style="background:' + col + ';"></span><div><b>' + p.name + '</b>' +
+          var confCol = (p.conf || 0) >= 70 ? 'var(--bullish)' : (p.conf || 0) >= 50 ? '#f59e0b' : 'var(--text-dim)';
+          return '<div class="cp-row"><span class="cp-dot" style="background:' + col + ';"></span><div><b>' + p.name + '</b> <span style="color:' + confCol + '; font-weight:600;">' + (p.conf || 0) + '%</span>' +
             '<span class="cp-when"> · ' + p.when + (p.i >= bars.length - 2 ? ' · <b style="color:' + col + ';">aktuell</b>' : '') + '</span>' +
             '<div class="cp-info">' + p.info + '</div></div></div>';
         }).join('') : '<div class="cp-info" style="padding:4px 0;">Keine Muster in diesem Zeitraum.</div>') +
@@ -428,6 +449,13 @@ window.App.StockChart = (function () {
           var o2 = showOpts(), k = b.getAttribute('data-cshow');
           o2[k] = !o2[k];
           try { localStorage.setItem(SHOW_KEY, JSON.stringify(o2)); } catch (e) {}
+          if (redraw) redraw();
+        };
+      });
+      box.querySelectorAll('[data-minconf]').forEach(function (b) {
+        b.onclick = function () {
+          minConf = parseInt(b.getAttribute('data-minconf'), 10) || 50;
+          try { localStorage.setItem('chart_min_conf_v1', minConf); } catch (e) {}
           if (redraw) redraw();
         };
       });
