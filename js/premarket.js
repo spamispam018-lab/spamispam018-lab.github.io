@@ -612,18 +612,21 @@ window.App.PreMarket = (function () {
     });
   }
 
-  function drawCandles(cv, points) {
+  function drawCandles(cv, points, range) {
     if (!cv || !points.length) return;
     var dpr = window.devicePixelRatio || 1;
     var W = cv.clientWidth || 320, H = cv.clientHeight || 180;
     cv.width = W * dpr; cv.height = H * dpr;
     var g = cv.getContext('2d');
     g.scale(dpr, dpr);
-    // Aggregate to candles (group by minute buckets based on range)
-    var ms = 60000;
+    // Bucket size depends on range
+    var bucketMs = 60000;
+    if (range === '3h' || range === '6h') bucketMs = 5 * 60000;
+    else if (range === '1d') bucketMs = 15 * 60000;
+    else if (range === '2h') bucketMs = 2 * 60000;
     var candles = [], bucket = null;
     points.forEach(function (p) {
-      var b = Math.floor(p.t / ms);
+      var b = Math.floor(p.t / bucketMs);
       if (!bucket || bucket.b !== b) {
         if (bucket) candles.push(bucket);
         bucket = { b: b, t: p.t, o: p.price, h: p.price, l: p.price, c: p.price };
@@ -656,7 +659,14 @@ window.App.PreMarket = (function () {
     var canvas = container.querySelector('#pm-canvas');
     if (!canvas) return;
     if (state.chartMode === 'candle') {
-      drawCandles(canvas, points);
+      var sess = points.filter(function (p) {
+        var s0 = classifySession(p.t);
+        return s0 === 'pre' || s0 === 'post' || s0 === 'regular';
+      });
+      var WIN = { '1d': 960, '6h': 360, '3h': 180, '2h': 120, '1h': 60, '30m': 30 };
+      var nWin = WIN[state.chartRange] || 960;
+      var filtered = sess.length > nWin ? sess.slice(sess.length - nWin) : sess;
+      drawCandles(canvas, filtered, state.chartRange);
       return;
     }
 
