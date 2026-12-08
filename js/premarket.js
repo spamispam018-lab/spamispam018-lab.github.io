@@ -619,13 +619,12 @@ window.App.PreMarket = (function () {
     var g = cv.getContext('2d');
     g.scale(dpr, dpr);
 
-    // Aggressivere Buckets für kurze Zeiträume
     var bucketMs = 60000;
-    if (range === '30m') bucketMs = 5 * 60000;
-    else if (range === '1h') bucketMs = 5 * 60000;
-    else if (range === '2h') bucketMs = 10 * 60000;
-    else if (range === '3h' || range === '6h') bucketMs = 15 * 60000;
-    else if (range === '1d') bucketMs = 30 * 60000;
+    if (range === '30m') bucketMs = 2 * 60000;
+    else if (range === '1h') bucketMs = 3 * 60000;
+    else if (range === '2h') bucketMs = 5 * 60000;
+    else if (range === '3h' || range === '6h') bucketMs = 10 * 60000;
+    else if (range === '1d') bucketMs = 15 * 60000;
 
     var candles = [], bucket = null;
     points.forEach(function (p) {
@@ -644,22 +643,18 @@ window.App.PreMarket = (function () {
 
     var prices = candles.flatMap(function (c) { return [c.h, c.l]; });
     var mn = Math.min.apply(null, prices), mx = Math.max.apply(null, prices);
-    var pad = Math.max((mx - mn) * 0.08, 0.5);
+    var pad = (mx - mn) * 0.05 || 1;
     mn -= pad; mx += pad;
-    function y(v) { return 10 + (1 - (v - mn) / (mx - mn)) * (H - 35); }
-    var usable = W - 24;
-    var candleW = Math.max(4, Math.min(14, usable / Math.max(1, candles.length) * 0.55));
-
+    function y(v) { return 8 + (1 - (v - mn) / (mx - mn)) * (H - 30); }
+    function x(i) { return 10 + (i / (candles.length - 1 || 1)) * (W - 20); }
     candles.forEach(function (cd, i) {
-      var xx = 12 + (i + 0.5) / candles.length * usable;
+      var xx = x(i);
       var up = cd.c >= cd.o;
       g.strokeStyle = up ? '#22c55e' : '#ef4444';
-      g.lineWidth = 1.5;
       g.beginPath(); g.moveTo(xx, y(cd.h)); g.lineTo(xx, y(cd.l)); g.stroke();
       g.fillStyle = up ? '#22c55e' : '#ef4444';
-      var top = Math.min(y(cd.o), y(cd.c));
-      var bodyH = Math.max(4, Math.abs(y(cd.o) - y(cd.c)));
-      g.fillRect(xx - candleW / 2, top, candleW, bodyH);
+      var bodyH = Math.max(1, Math.abs(y(cd.o) - y(cd.c)));
+      g.fillRect(xx - 3, Math.min(y(cd.o), y(cd.c)), 6, bodyH);
     });
   }
 
