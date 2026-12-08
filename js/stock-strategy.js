@@ -1144,6 +1144,8 @@ window.App.StockStrategy = (function () {
         '<div style="font-size:0.9rem;font-weight:700;margin-top:6px;">Noch keine Strategie gespeichert</div>' +
         '<div style="font-size:0.76rem;color:var(--text-muted);line-height:1.45;margin-top:4px;">Lass die App die beste Regel suchen und prüfen. Danach siehst du hier und in der Watchlist, ob du kaufen, halten oder verkaufen solltest.</div>' +
         '<div style="display:flex;gap:8px;margin-top:10px;">' +
+          '<button class="chip-btn active" data-bt-go="auto" style="flex:1;justify-content:center;height:40px;font-weight:700;">Strategie suchen</button>' +
+          '<button class="chip-btn" data-bt-go="manual" style="flex:1;justify-content:center;height:40px;">Selbst testen</button></div></div>';
 
     } else {
       box.innerHTML = '<div class="card" style="border-left:3px solid var(--accent-purple,#6366f1);border-radius:0 var(--radius) var(--radius) 0;">' +
