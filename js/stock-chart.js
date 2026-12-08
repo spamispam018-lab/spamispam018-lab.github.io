@@ -969,7 +969,62 @@ window.App.StockChart = (function () {
       });
     })();
 
-    if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
+
+    // Technisches Bild, Boden-Check und Auffälligkeiten in eine umschaltbare Karte
+    (function combineAnalysis() {
+      var cards = container.querySelectorAll('.card');
+      var tech = null, bottom = null, auff = null;
+      cards.forEach(function (c) {
+        var title = c.querySelector('.card-title');
+        if (!title) return;
+        var t = (title.textContent || '').trim();
+        if (t === 'Technisches Bild') tech = c;
+        else if (t === 'Boden-Check') bottom = c;
+        else if (t === 'Auffälligkeiten') auff = c;
+      });
+      if (!tech || !bottom || !auff) return;
+
+      var wrapper = document.createElement('div');
+      wrapper.className = 'card';
+      wrapper.id = 'analysis-combined';
+      wrapper.innerHTML = '<div class="card-header-dotted"><span class="card-title">Technische Einschätzung</span></div>' +
+        '<div class="pill-group" id="ana-switch" style="margin:10px 0 8px;">' +
+          '<button class="pill-btn active" data-ana="tech">Technisches Bild</button>' +
+          '<button class="pill-btn" data-ana="bottom">Boden-Check</button>' +
+          '<button class="pill-btn" data-ana="auff">Auffälligkeiten</button>' +
+        '</div>' +
+        '<div id="ana-panels"></div>';
+
+      var panels = wrapper.querySelector('#ana-panels');
+      function makePanel(id, card) {
+        var panel = document.createElement('div');
+        panel.id = 'ana-' + id;
+        panel.className = 'ana-panel';
+        panel.style.display = id === 'tech' ? '' : 'none';
+        var header = card.querySelector('.card-header-dotted');
+        if (header) header.remove();
+        while (card.firstChild) panel.appendChild(card.firstChild);
+        return panel;
+      }
+      panels.appendChild(makePanel('tech', tech));
+      panels.appendChild(makePanel('bottom', bottom));
+      panels.appendChild(makePanel('auff', auff));
+
+      tech.parentNode.insertBefore(wrapper, tech);
+      [tech, bottom, auff].forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
+
+      wrapper.querySelectorAll('#ana-switch .pill-btn').forEach(function (btn) {
+        btn.onclick = function () {
+          var which = btn.getAttribute('data-ana');
+          wrapper.querySelectorAll('#ana-switch .pill-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          wrapper.querySelectorAll('.ana-panel').forEach(function (p) { p.style.display = 'none'; });
+          var target = wrapper.querySelector('#ana-' + which);
+          if (target) target.style.display = '';
+        };
+      });
+    })();
+
+        if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
     if (window.App.Forecast) window.App.Forecast.mount(container.querySelector('#forecast-slot'), stock, closes, currentPeriod);
 
     bindTerms(container);
