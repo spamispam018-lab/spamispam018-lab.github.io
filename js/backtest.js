@@ -37,7 +37,7 @@ window.App.Backtest = (function () {
       '<div class="view-container">' +
         '<div style="margin-bottom:16px;">' +
           '<h2 style="font-size:1.25rem;font-weight:700;margin-bottom:4px;">Backtesting</h2>' +
-          '<div style="font-size:0.78rem;color:var(--text-dim);">Simulation vergangener Filter-Performance (monatlich, 12-Monats-Haltedauer).</div>' +
+          '<div style="font-size:0.78rem;color:var(--text-dim);">Prüft, ob ein Screener-Filter in der Vergangenheit besser abgeschnitten hätte als „alle Aktien kaufen“. Monatlich neu auswählen, 12 Monate halten.</div>' +
         '</div>' +
         '<div class="card"><div class="card-header-dotted"><span class="card-title">Konfiguration</span></div>' +
           '<div style="display:flex;flex-direction:column;gap:10px;">' +
@@ -108,7 +108,7 @@ window.App.Backtest = (function () {
       });
 
       Promise.all(promises).then(function (rows) {
-        var valid = rows.filter(function (r) { return r.history.length >= endDays + 250; });
+        var valid = rows.filter(function (r) { return r.history.length >= endDays + 60; });
         if (valid.length < 5) {
           resultsEl.innerHTML = '<div class="state-box"><p>Zu wenige Ticker mit ausreichender Historie für Simulation.</p></div>';
           return;
