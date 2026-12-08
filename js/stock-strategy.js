@@ -179,7 +179,7 @@ window.App.StockStrategy = (function () {
     var prof = profileOf();
     var html = '' +
       '<div id="bt-saved"></div>' +
-      '<div style="display:flex;gap:6px;margin:4px 0 12px;">' + tab('auto', 'Beste finden') + tab('manual', 'Selbst testen') + tab('pro', 'Profi-Werkzeuge') + '</div>' +
+      '<div style="display:flex;gap:6px;margin:4px 0 12px;">' + tab('auto', 'Automatisch') + tab('manual', 'Manuell') + tab('pro', 'Erweitert') + '</div>' +
 
       // ---------- Einstellungen (eine Zeile, aufklappbar) ----------
       '<div class="card" style="padding:10px 14px;">' +
@@ -238,7 +238,7 @@ window.App.StockStrategy = (function () {
           '<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-top:6px;">' +
             '<button class="chip-btn" data-bt-stopchip="none" style="justify-content:center;min-width:0;border-radius:14px;white-space:normal;">Nein</button>' +
             '<button class="chip-btn" data-bt-stopchip="trail" style="justify-content:center;min-width:0;border-radius:14px;white-space:normal;text-align:center;">Ja, Stopp bei −15 %</button></div>' +
-          '<button class="chip-btn active" id="bt-auto-btn" style="width:100%;height:46px;justify-content:center;font-weight:800;margin-top:14px;">🔎 Beste Strategie finden</button>' +
+          '<button class="chip-btn active" id="bt-auto-btn" style="width:100%;height:46px;justify-content:center;font-weight:800;margin-top:14px;">Strategie suchen</button>' +
           '<div style="font-size:0.7rem;color:var(--text-dim);line-height:1.4;margin-top:6px;text-align:center;">Testet 13 Strategien und das Ensemble rollierend, nur mit Zeiträumen, die die Suche nie gesehen hat. Dauert auf dem Handy etwa 30–90 Sekunden.</div>' +
         '</div>' +
         '<div id="bt-auto"></div>' +
@@ -1144,8 +1144,7 @@ window.App.StockStrategy = (function () {
         '<div style="font-size:0.9rem;font-weight:700;margin-top:6px;">Noch keine Strategie gespeichert</div>' +
         '<div style="font-size:0.76rem;color:var(--text-muted);line-height:1.45;margin-top:4px;">Lass die App die beste Regel suchen und prüfen. Danach siehst du hier und in der Watchlist, ob du kaufen, halten oder verkaufen solltest.</div>' +
         '<div style="display:flex;gap:8px;margin-top:10px;">' +
-          '<button class="chip-btn active" data-bt-go="auto" style="flex:1;justify-content:center;height:40px;font-weight:700;">🔎 Beste Strategie finden</button>' +
-          '<button class="chip-btn" data-bt-go="manual" style="flex:1;justify-content:center;height:40px;">Selbst testen</button></div></div>';
+
     } else {
       box.innerHTML = '<div class="card" style="border-left:3px solid var(--accent-purple,#6366f1);border-radius:0 var(--radius) var(--radius) 0;">' +
         '<div style="display:flex;justify-content:space-between;align-items:center;"><span style="font-size:0.74rem;color:var(--text-dim);">Meine Strategie für ' + esc(ticker) + ' · ' + esc(cfg.source || '') + ' ' + F().date(cfg.savedAt.slice(0, 10)) + '</span>' + help + '</div>' +
@@ -1408,3 +1407,4 @@ window.App.StockStrategy = (function () {
 
   return { render: render, prefill: prefill, getConfig: getConfig, renderGuide: renderGuide };
 })();
+
