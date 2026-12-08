@@ -971,7 +971,7 @@ window.App.StockChart = (function () {
 
 
     // Technisches Bild, Boden-Check und Auffälligkeiten in eine umschaltbare Karte
-    setTimeout(function combineAnalysis() {
+    setTimeout(function () {
       var cards = container.querySelectorAll('.card');
       var tech = null, bottom = null, auff = null;
       cards.forEach(function (c) {
@@ -1022,9 +1022,9 @@ window.App.StockChart = (function () {
           if (target) target.style.display = '';
         };
       });
-    })();
+    }, 50);
 
-        if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
+    if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
     if (window.App.Forecast) window.App.Forecast.mount(container.querySelector('#forecast-slot'), stock, closes, currentPeriod);
 
     bindTerms(container);
