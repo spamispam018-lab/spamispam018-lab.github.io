@@ -50,6 +50,7 @@ jobs:
           TARGETS=(
             "data/ml/ml_scores.json"
             "data/ml/feature_importance.json"
+            "data/ml/train_summary.json"
             "scripts/ml/models/lgbm_ranker.txt"
           )
 
