@@ -14,7 +14,7 @@ window.App.StockLive = (function () {
   var RANGES = [{ k: '1d', label: '1T' }, { k: '6h', label: '6h' }, { k: '3h', label: '3h' }, { k: '2h', label: '2h' }, { k: '1h', label: '1h' }];
   var BUY = '#10b981', SELL = '#ef4444', PRICE = '#818cf8';
 
-  var state = { type: 'sma_cross', params: {}, interval: 5, range: '1d' };
+  var state = { type: 'sma_cross', params: {}, interval: 5, range: '1d', chartMode: 'line' };
   var data = null;   // { ticker, points:[{t,price}], currency, us, fetchedAt }
   var daily = null;  // [{date, close}] der aktuellen Aktie
   var currentTicker = '', currentStock = null;
@@ -62,9 +62,28 @@ window.App.StockLive = (function () {
         try { var r = res[1].chart.result[0].meta.regularMarketPrice; if (r > 0) fx = 1 / r; else fx = 0.92; } catch (e2) { fx = 0.92; }
         cur = 'EUR';
       }
-      var pts = pm.extractSeries(res[0], fx).points;
+      var raw = pm.extractSeries(res[0], fx);
+      var pts = raw.points;
       if (us) pts = pts.filter(function (p) { var s = pm.classifySession(p.t); return s === 'pre' || s === 'regular' || s === 'post'; });
-      data = { ticker: ticker, points: pts, currency: cur, us: us, fetchedAt: Date.now() };
+      var ohlc = [];
+      try {
+        var result = res[0].chart.result[0];
+        var ts = result.timestamp || [];
+        var q = result.indicators.quote[0];
+        for (var i = 0; i < ts.length; i++) {
+          if (q.close[i] != null) {
+            ohlc.push({
+              t: ts[i] * 1000,
+              o: (q.open[i] || q.close[i]) * fx,
+              h: (q.high[i] || q.close[i]) * fx,
+              l: (q.low[i] || q.close[i]) * fx,
+              c: q.close[i] * fx
+            });
+          }
+        }
+        if (us) ohlc = ohlc.filter(function (p) { var s = pm.classifySession(p.t); return s === 'pre' || s === 'regular' || s === 'post'; });
+      } catch (e) {}
+      data = { ticker: ticker, points: pts, ohlc: ohlc, currency: cur, us: us, fetchedAt: Date.now() };
       return data;
     });
   }
@@ -176,6 +195,12 @@ window.App.StockLive = (function () {
       '<div class="card">' +
         '<div class="card-header-dotted"><span class="card-title">Kurs &amp; Signale heute</span><span class="period-tag" id="lv-stamp">—</span></div>' +
         '<div id="lv-summary" style="margin:6px 0 10px;"></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
+          '<span style="font-size:0.72rem;color:var(--text-dim);font-weight:600;">Ansicht</span>' +
+          '<div class="pill-group" id="lv-chartmode">' +
+            '<button class="pill-btn' + (state.chartMode === 'line' ? ' active' : '') + '" data-lv-mode="line">Kurs</button>' +
+            '<button class="pill-btn' + (state.chartMode === 'candle' ? ' active' : '') + '" data-lv-mode="candle">Kerzen</button>' +
+          '</div></div>' +
         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">' +
           '<span style="font-size:0.72rem;color:var(--text-dim);font-weight:600;">Kerzenlänge</span><div class="pill-group" id="lv-intervals">' + ivs + '</div></div>' +
         '<div id="lv-chart-wrap"><div class="state-box"><div class="spinner"></div><p>Lade Kurse…</p></div></div>' +
@@ -316,6 +341,38 @@ window.App.StockLive = (function () {
     });
   }
 
+
+  function drawCandles(cv, candles, events) {
+    if (!cv || !candles.length) return;
+    var dpr = window.devicePixelRatio || 1;
+    var W = cv.clientWidth || 320, H = cv.clientHeight || 240;
+    cv.width = W * dpr; cv.height = H * dpr;
+    var g = cv.getContext('2d');
+    g.scale(dpr, dpr);
+    var prices = candles.flatMap(function (c) { return [c.h, c.l]; });
+    var mn = Math.min.apply(null, prices), mx = Math.max.apply(null, prices);
+    var pad = (mx - mn) * 0.05 || 1;
+    mn -= pad; mx += pad;
+    function y(v) { return 8 + (1 - (v - mn) / (mx - mn)) * (H - 30); }
+    function x(i) { return 10 + (i / (candles.length - 1 || 1)) * (W - 20); }
+    candles.forEach(function (cd, i) {
+      var xx = x(i);
+      var up = cd.c >= cd.o;
+      g.strokeStyle = up ? '#22c55e' : '#ef4444';
+      g.beginPath(); g.moveTo(xx, y(cd.h)); g.lineTo(xx, y(cd.l)); g.stroke();
+      g.fillStyle = up ? '#22c55e' : '#ef4444';
+      var bodyH = Math.max(1, Math.abs(y(cd.o) - y(cd.c)));
+      g.fillRect(xx - 3, Math.min(y(cd.o), y(cd.c)), 6, bodyH);
+    });
+    if (events) events.forEach(function (e) {
+      var idx = candles.findIndex(function (cd) { return Math.abs(cd.t - e.t) < 60000 * 5; });
+      if (idx >= 0) {
+        g.fillStyle = e.type === 'Buy' ? '#10b981' : '#ef4444';
+        g.beginPath(); g.arc(x(idx), y(candles[idx].c), 4, 0, 6.28); g.fill();
+      }
+    });
+  }
+
   function update(root) {
     var out = root.querySelector('#lv-chart-wrap'), sum = root.querySelector('#lv-summary'), evBox = root.querySelector('#lv-events');
     if (!data) return;
@@ -367,13 +424,40 @@ window.App.StockLive = (function () {
 
     var shade = c.sig.map(function (v) { return v === 1; });
     var C = window.App.Charts;
-    var series = [{ values: c.bars.map(function (b) { return b.price; }), color: PRICE, width: 2 }];
-    c.overlays.forEach(function (o) { series.push({ values: o.values, color: o.color, width: o.width || 1.5, dash: o.dash || undefined }); });
-    C.renderMultiLineChart(out.querySelector('#lv-price'), {
-      labels: labels, series: series, shade: shade,
-      markers: c.events.map(function (e) { return { index: e.i, type: e.type }; }),
-      formatY: function (v) { return F().currency(v, cur, 2); }
-    });
+    var canvas = out.querySelector('#lv-price');
+    if (state.chartMode === 'candle' && data.ohlc && data.ohlc.length) {
+      var ms = state.interval * 60000;
+      var candles = [];
+      var bucket = null;
+      data.ohlc.forEach(function (p) {
+        var b = Math.floor(p.t / ms);
+        if (!bucket || bucket.b !== b) {
+          if (bucket) candles.push(bucket);
+          bucket = { b: b, t: p.t, o: p.o, h: p.h, l: p.l, c: p.c };
+        } else {
+          bucket.h = Math.max(bucket.h, p.h);
+          bucket.l = Math.min(bucket.l, p.l);
+          bucket.c = p.c;
+          bucket.t = p.t;
+        }
+      });
+      if (bucket) candles.push(bucket);
+      var today = c.today;
+      candles = candles.filter(function (cd) { return dayKey(cd.t) === today; });
+      if (state.range !== '1d' && candles.length) {
+        var cut = candles[candles.length - 1].t - parseInt(state.range, 10) * 3600000;
+        candles = candles.filter(function (cd) { return cd.t >= cut; });
+      }
+      drawCandles(canvas, candles, c.events);
+    } else {
+      var series = [{ values: c.bars.map(function (b) { return b.price; }), color: PRICE, width: 2 }];
+      c.overlays.forEach(function (o) { series.push({ values: o.values, color: o.color, width: o.width || 1.5, dash: o.dash || undefined }); });
+      C.renderMultiLineChart(canvas, {
+        labels: labels, series: series, shade: shade,
+        markers: c.events.map(function (e) { return { index: e.i, type: e.type }; }),
+        formatY: function (v) { return F().currency(v, cur, 2); }
+      });
+    }
     c.panels.forEach(function (pn, k) {
       C.renderIndicatorChart(out.querySelector('#lv-p' + k), {
         labels: labels,
@@ -435,6 +519,13 @@ window.App.StockLive = (function () {
     }
     pills('#lv-intervals', 'data-lv-interval', 'interval', true);
     pills('#lv-ranges', 'data-lv-range', 'range', false);
+    container.querySelectorAll('#lv-chartmode .pill-btn').forEach(function (b) {
+      b.onclick = function () {
+        state.chartMode = b.getAttribute('data-lv-mode');
+        container.querySelectorAll('#lv-chartmode .pill-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+        if (data) update(container);
+      };
+    });
 
     refresh();
   }

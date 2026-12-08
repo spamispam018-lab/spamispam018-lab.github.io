@@ -17,6 +17,7 @@ window.App.StockOverview = (function () {
   var PROXY_URL = "https://yahoo-proxy.spamispam018.workers.dev";
 
   var currentStock = null;
+  window.App.StockOverview = window.App.StockOverview || {};
   var currentPeriod = '1Y';
   var longHistory = null;
 
@@ -28,6 +29,7 @@ window.App.StockOverview = (function () {
   function render(container, stock) {
     if (!container || !stock) return;
     currentStock = stock;
+    if (window.App.StockOverview) window.App.StockOverview._current = stock;
 
     try {
       // Gespeicherte Kurse (Detail-Button oder Markt-Button) – gemeinsamer Speicher
@@ -128,6 +130,7 @@ window.App.StockOverview = (function () {
         '</div>' +
         '<div class="perf-grid" id="overview-perf-grid"></div>' +
       '</div>' +
+      '<div id="forecast-compare-card"></div>' +
 
       '<div class="card">' +
         '<div class="card-header-dotted">' +
@@ -761,6 +764,7 @@ window.App.StockOverview = (function () {
       values: chartData.map(function (p) { return p.close; }),
       formatY: function (v) { return window.App.Format.currency(v, cur, 0); }
     });
+    if (window.renderForecastCompare) window.renderForecastCompare(chartData);
   }
 
   function getPeriodSeries(period) {
@@ -896,3 +900,30 @@ window.App.StockOverview = (function () {
     _buildGeminiPrompt: buildGeminiPrompt   // für Tests/Debug
   };
 })();
+window.renderForecastCompare = function(chartData) {
+  var slot = document.getElementById('forecast-compare-card');
+  if (!slot || !window.App.PriceBias) return;
+  var stock = window.App.StockOverview && window.App.StockOverview._current;
+  if (!stock) return;
+  var closes = chartData.map(function(p){return p.close;});
+  var dates = chartData.map(function(p){return p.date;});
+  var bias = window.App.PriceBias.compute(stock);
+  var path = window.App.PriceBias.project(closes, 10, bias);
+  if (path) window.App.PriceBias.saveForecast(stock.ticker, path, bias);
+  var ev = window.App.PriceBias.evaluate(stock.ticker, closes, dates);
+  var html = '<div class="card"><div class="card-header-dotted"><span class="card-title">Technische Prognose (10T)</span></div>';
+  html += '<div style="font-size:0.75rem;color:var(--text-dim);margin-bottom:8px;">Projektion auf Basis Trend + Bias. Keine Anlageberatung.</div>';
+  if (path) {
+    var last = closes[closes.length-1], end = path[path.length-1], pct = (end/last-1)*100;
+    var col = pct>=0?'#22c55e':'#ef4444';
+    html += '<div style="font-weight:700;color:'+col+';">In 10 Handelstagen: '+window.App.Format.currency(end,'EUR',2)+' ('+(pct>=0?'+':'')+pct.toFixed(1)+' %)</div>';
+    html += '<div style="font-size:0.72rem;color:var(--text-dim);">Bias: '+(bias.reason||'')+'</div>';
+  }
+  if (ev) {
+    html += '<div style="margin-top:10px;font-size:0.75rem;"><strong>Historische Richtungstreffer (5T):</strong> '+Math.round(ev.hitRate*100)+' % · Ø Fehler '+ev.maePct.toFixed(1)+' %</div>';
+  } else {
+    html += '<div style="font-size:0.72rem;color:var(--text-dim);margin-top:8px;">Noch keine vergangenen Prognosen. Die heutige wird gespeichert.</div>';
+  }
+  html += '</div>';
+  slot.innerHTML = html;
+};
