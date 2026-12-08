@@ -971,16 +971,16 @@ window.App.StockChart = (function () {
 
 
     // Technisches Bild, Boden-Check und Auffälligkeiten in eine umschaltbare Karte
-    (function combineAnalysis() {
+    setTimeout(function combineAnalysis() {
       var cards = container.querySelectorAll('.card');
       var tech = null, bottom = null, auff = null;
       cards.forEach(function (c) {
         var title = c.querySelector('.card-title');
         if (!title) return;
         var t = (title.textContent || '').trim();
-        if (t === 'Technisches Bild') tech = c;
-        else if (t === 'Boden-Check') bottom = c;
-        else if (t === 'Auffälligkeiten') auff = c;
+        if (t.indexOf('Technisches Bild') !== -1) tech = c;
+        else if (t.indexOf('Boden-Check') !== -1) bottom = c;
+        else if (t.indexOf('Auffälligkeiten') !== -1) auff = c;
       });
       if (!tech || !bottom || !auff) return;
 
