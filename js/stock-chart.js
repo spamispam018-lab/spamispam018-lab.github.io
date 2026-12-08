@@ -359,12 +359,99 @@ window.App.StockChart = (function () {
   /** Anzeige-Auswahl für Muster (Kerzen, Order Blocks, Flaggen, Fair Value Gaps) */
   var SHOW_KEY = 'chart_struct_v1';
   function showOpts() {
-    var d = { cdl: true, ob: true, flag: true, fvg: false, sup: true };
+    var d = { cdl: true, ob: true, flag: true, fvg: false, sup: true, pivot: true };
     try { Object.assign(d, JSON.parse(localStorage.getItem(SHOW_KEY) || '{}')); } catch (e) {}
     return d;
   }
 
   /** Kerzenmuster + Formationen erkennen: Markierungen/Zonen/Linien für den Chart + Liste unter dem Chart */
+
+  // --- Pivot-basierte Muster (inspiriert von stock-pattern) ---
+  function getPivots(bars, left, right) {
+    left = left || 5; right = right || 5;
+    var pivots = [];
+    for (var i = left; i < bars.length - right; i++) {
+      var isHigh = true, isLow = true;
+      var h = bars[i].h || bars[i].high || bars[i].c;
+      var l = bars[i].l || bars[i].low || bars[i].c;
+      for (var j = 1; j <= left; j++) {
+        if ((bars[i - j].h || bars[i - j].c) >= h) isHigh = false;
+        if ((bars[i - j].l || bars[i - j].c) <= l) isLow = false;
+      }
+      for (var j = 1; j <= right; j++) {
+        if ((bars[i + j].h || bars[i + j].c) >= h) isHigh = false;
+        if ((bars[i + j].l || bars[i + j].c) <= l) isLow = false;
+      }
+      if (isHigh) pivots.push({ i: i, type: 'high', price: h });
+      if (isLow) pivots.push({ i: i, type: 'low', price: l });
+    }
+    return pivots;
+  }
+
+  function detectHeadShoulders(bars, pivots) {
+    var highs = pivots.filter(function (p) { return p.type === 'high'; });
+    if (highs.length < 3) return null;
+    // Suche nach H&S: A (shoulder) < C (head) > E (shoulder), B und D tiefer
+    for (var k = 1; k < highs.length - 1; k++) {
+      var C = highs[k];
+      var A = null, E = null;
+      for (var a = k - 1; a >= 0; a--) { if (highs[a].price < C.price) { A = highs[a]; break; } }
+      for (var e = k + 1; e < highs.length; e++) { if (highs[e].price < C.price) { E = highs[e]; break; } }
+      if (!A || !E) continue;
+      if (Math.abs(A.price - E.price) / C.price > 0.05) continue; // Schultern ähnlich
+      // Neckline ungefähr
+      var neck = Math.min(A.price, E.price) * 0.98;
+      var last = bars[bars.length - 1].c;
+      if (last < neck) continue; // noch nicht ausgebrochen
+      return {
+        i: C.i,
+        name: 'Head & Shoulders',
+        bias: 'bear',
+        info: 'Kopf bei ' + C.price.toFixed(2) + ', Schultern ähnlich, noch vor Ausbruch.',
+        conf: 72
+      };
+    }
+    return null;
+  }
+
+  function detectDoubleTopBottom(bars, pivots) {
+    var highs = pivots.filter(function (p) { return p.type === 'high'; });
+    var lows = pivots.filter(function (p) { return p.type === 'low'; });
+    var results = [];
+    // Double Top
+    for (var i = 0; i < highs.length - 1; i++) {
+      for (var j = i + 1; j < highs.length; j++) {
+        if (Math.abs(highs[i].price - highs[j].price) / highs[i].price < 0.03 && (highs[j].i - highs[i].i) > 5) {
+          var midLow = lows.filter(function (l) { return l.i > highs[i].i && l.i < highs[j].i; });
+          if (midLow.length) {
+            results.push({
+              i: highs[j].i,
+              name: 'Double Top',
+              bias: 'bear',
+              info: 'Zwei Hochs auf ähnlichem Niveau (' + highs[i].price.toFixed(2) + ').',
+              conf: 68
+            });
+          }
+        }
+      }
+    }
+    // Double Bottom
+    for (var i = 0; i < lows.length - 1; i++) {
+      for (var j = i + 1; j < lows.length; j++) {
+        if (Math.abs(lows[i].price - lows[j].price) / lows[i].price < 0.03 && (lows[j].i - lows[i].i) > 5) {
+          results.push({
+            i: lows[j].i,
+            name: 'Double Bottom',
+            bias: 'bull',
+            info: 'Zwei Tiefs auf ähnlichem Niveau (' + lows[i].price.toFixed(2) + ').',
+            conf: 68
+          });
+        }
+      }
+    }
+    return results.slice(-2); // nur die letzten
+  }
+
   function candlePatterns(container, bars, whenFn, unit, redraw) {
     var CP = window.App.CandlePatterns, box = container.querySelector('#candle-patterns'), sh = showOpts();
     var found = CP && sh.cdl ? CP.detect(bars) : [];
@@ -413,6 +500,16 @@ window.App.StockChart = (function () {
       items.push({ i: bars.length - 1, name: 'Support / Resistance', bias: 'neutral', info: 'Grün = Unterstützung (' + window.App.Format.number(minL, 2) + '), Rot = Widerstand (' + window.App.Format.number(maxH, 2) + ')', when: 'im Zeitraum' });
     }
 
+
+    // Pivot-basierte Muster hinzufügen
+    if (bars.length >= 15) {
+      var pivots = getPivots(bars, 4, 4);
+      var hs = detectHeadShoulders(bars, pivots);
+      if (hs) items.push(hs);
+      var dtb = detectDoubleTopBottom(bars, pivots);
+      dtb.forEach(function (p) { items.push(p); });
+    }
+
     // Confidence-Score berechnen und filtern
     items.forEach(function (p) {
       var score = 55; // Basis
@@ -433,7 +530,7 @@ window.App.StockChart = (function () {
       var chip = function (k, label) { return '<button type="button" class="chip-btn' + (sh[k] ? ' active' : '') + '" data-cshow="' + k + '">' + label + '</button>'; };
       var confChip = function (v, label) { return '<button type="button" class="chip-btn' + (minConf === v ? ' active' : '') + '" data-minconf="' + v + '">' + label + '</button>'; };
       box.innerHTML = '<div class="cp-head">Muster &amp; Formationen <span>(' + items.length + ' im Zeitraum)</span></div>' +
-        '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + chip('sup', 'Support') + '</div>' +
+        '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + chip('sup', 'Support') + chip('pivot', 'Pivots') + '</div>' +
         '<div class="mom-chips" style="margin-bottom:8px; font-size:0.75rem;">Mindest-Confidence: ' + confChip(30, '30%') + confChip(50, '50%') + confChip(70, '70%') + '</div>' +
         (recent.length ? recent.map(function (p) {
           var col = p.bias === 'bull' ? 'var(--bullish)' : p.bias === 'bear' ? 'var(--bearish)' : '#f59e0b';
