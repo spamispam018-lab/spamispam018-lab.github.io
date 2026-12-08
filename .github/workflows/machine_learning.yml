@@ -46,8 +46,7 @@ jobs:
         run: |
           git config --local user.name "github-actions[bot]"
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
-          # Bei Bedarf Zielordner anpassen (z. B. data/ml/ models/ scores/)
-          git add data/ models/
+          git add --ignore-missing data/ml/ml_scores.json data/ml/feature_importance.json scripts/ml/models/lgbm_ranker.txt
           if git diff --staged --quiet; then
             echo "Keine Änderungen an Modell oder Scores."
           else
