@@ -903,6 +903,72 @@ window.App.StockChart = (function () {
       '</div>';
 
     container.innerHTML = html;
+
+    // Indikatoren in eine Karte zusammenfassen (Kerzenkarte bleibt separat)
+    (function combineIndicators() {
+      var cards = container.querySelectorAll('.card');
+      var priceCard = null, emaCard = null, rsiCard = null, macdCard = null;
+      cards.forEach(function (c) {
+        var title = c.querySelector('.card-title');
+        if (!title) return;
+        var t = title.textContent || '';
+        if (t.indexOf('Kurs') !== -1 && t.indexOf('Trendlinien') !== -1) priceCard = c;
+        else if (t.indexOf('EMA') !== -1) emaCard = c;
+        else if (t.indexOf('RSI') !== -1) rsiCard = c;
+        else if (t.indexOf('MACD') !== -1) macdCard = c;
+      });
+      if (!priceCard || !rsiCard || !macdCard) return;
+
+      var wrapper = document.createElement('div');
+      wrapper.className = 'card';
+      wrapper.id = 'indicator-combined';
+      wrapper.innerHTML = '<div class="card-header-dotted"><span class="card-title">Indikatoren</span></div>' +
+        '<div class="pill-group" id="ind-switch" style="margin:10px 0 6px;">' +
+          '<button class="pill-btn active" data-ind="price">Kurs</button>' +
+          '<button class="pill-btn" data-ind="ema">EMA</button>' +
+          '<button class="pill-btn" data-ind="rsi">RSI</button>' +
+          '<button class="pill-btn" data-ind="macd">MACD</button>' +
+        '</div>' +
+        '<div id="ind-panels"></div>';
+
+      var panels = wrapper.querySelector('#ind-panels');
+      function makePanel(id, card) {
+        if (!card) return null;
+        var panel = document.createElement('div');
+        panel.id = 'ind-' + id;
+        panel.className = 'ind-panel';
+        panel.style.display = id === 'price' ? '' : 'none';
+        // Move content except header
+        var header = card.querySelector('.card-header-dotted');
+        if (header) header.remove();
+        while (card.firstChild) panel.appendChild(card.firstChild);
+        return panel;
+      }
+      var p1 = makePanel('price', priceCard);
+      var p2 = makePanel('ema', emaCard);
+      var p3 = makePanel('rsi', rsiCard);
+      var p4 = makePanel('macd', macdCard);
+      if (p1) panels.appendChild(p1);
+      if (p2) panels.appendChild(p2);
+      if (p3) panels.appendChild(p3);
+      if (p4) panels.appendChild(p4);
+
+      // Insert before first indicator card and remove old ones
+      priceCard.parentNode.insertBefore(wrapper, priceCard);
+      [priceCard, emaCard, rsiCard, macdCard].forEach(function (c) { if (c && c.parentNode) c.parentNode.removeChild(c); });
+
+      // Switcher
+      wrapper.querySelectorAll('#ind-switch .pill-btn').forEach(function (btn) {
+        btn.onclick = function () {
+          var which = btn.getAttribute('data-ind');
+          wrapper.querySelectorAll('#ind-switch .pill-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
+          wrapper.querySelectorAll('.ind-panel').forEach(function (p) { p.style.display = 'none'; });
+          var target = wrapper.querySelector('#ind-' + which);
+          if (target) target.style.display = '';
+        };
+      });
+    })();
+
     if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
     if (window.App.Forecast) window.App.Forecast.mount(container.querySelector('#forecast-slot'), stock, closes, currentPeriod);
 
