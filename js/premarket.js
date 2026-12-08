@@ -11,7 +11,7 @@ window.App.PreMarket = (function () {
 
   var PROXY_URL = 'https://yahoo-proxy.spamispam018.workers.dev';
   // NEU: chartRange speichert den aktuell gewählten Zeitraum
-  var state = { ticker: null, chartRange: '1d', lastPrePoints: [], lastHLines: [], channel: false };
+  var state = { ticker: null, chartRange: '1d', chartMode: 'line', lastPrePoints: [], lastHLines: [], channel: false };
 
   var INFO_TEXTS = {
     nq: { 
@@ -258,6 +258,12 @@ window.App.PreMarket = (function () {
         '</div>' +
         
         // NEU: Die Zeitfenster-Buttons unter dem Chart
+        '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:8px 0 4px;">' +
+          '<span style="font-size:0.72rem;color:var(--text-dim);font-weight:600;">Ansicht</span>' +
+          '<div class="pill-group" id="pm-chartmode">' +
+            '<button class="pill-btn' + (state.chartMode === 'line' ? ' active' : '') + '" data-pm-mode="line">Kurs</button>' +
+            '<button class="pill-btn' + (state.chartMode === 'candle' ? ' active' : '') + '" data-pm-mode="candle">Kerzen</button>' +
+          '</div></div>' +
         '<div class="pill-group" id="pm-range-pills" style="margin-top: 10px; justify-content: center; display: flex;">' +
           '<button class="pill-btn active" data-pm-range="1d">1T</button>' +
           '<button class="pill-btn" data-pm-range="6h">6h</button>' +
@@ -585,6 +591,13 @@ window.App.PreMarket = (function () {
         }
       };
     }
+    container.querySelectorAll('[data-pm-mode]').forEach(function (b) {
+      b.onclick = function () {
+        state.chartMode = b.getAttribute('data-pm-mode');
+        container.querySelectorAll('[data-pm-mode]').forEach(function (x) { x.classList.toggle('active', x === b); });
+        if (state.lastPrePoints) drawChart(container, state.lastPrePoints, state.lastHLines);
+      };
+    });
     var pills = container.querySelectorAll('[data-pm-range]');
     pills.forEach(function (pill) {
       pill.classList.toggle('active', pill.getAttribute('data-pm-range') === state.chartRange);
@@ -599,9 +612,53 @@ window.App.PreMarket = (function () {
     });
   }
 
+  function drawCandles(cv, points) {
+    if (!cv || !points.length) return;
+    var dpr = window.devicePixelRatio || 1;
+    var W = cv.clientWidth || 320, H = cv.clientHeight || 180;
+    cv.width = W * dpr; cv.height = H * dpr;
+    var g = cv.getContext('2d');
+    g.scale(dpr, dpr);
+    // Aggregate to candles (group by minute buckets based on range)
+    var ms = 60000;
+    var candles = [], bucket = null;
+    points.forEach(function (p) {
+      var b = Math.floor(p.t / ms);
+      if (!bucket || bucket.b !== b) {
+        if (bucket) candles.push(bucket);
+        bucket = { b: b, t: p.t, o: p.price, h: p.price, l: p.price, c: p.price };
+      } else {
+        bucket.h = Math.max(bucket.h, p.price);
+        bucket.l = Math.min(bucket.l, p.price);
+        bucket.c = p.price;
+      }
+    });
+    if (bucket) candles.push(bucket);
+    if (!candles.length) return;
+    var prices = candles.flatMap(function (c) { return [c.h, c.l]; });
+    var mn = Math.min.apply(null, prices), mx = Math.max.apply(null, prices);
+    var pad = (mx - mn) * 0.05 || 1;
+    mn -= pad; mx += pad;
+    function y(v) { return 8 + (1 - (v - mn) / (mx - mn)) * (H - 30); }
+    function x(i) { return 10 + (i / (candles.length - 1 || 1)) * (W - 20); }
+    candles.forEach(function (cd, i) {
+      var xx = x(i);
+      var up = cd.c >= cd.o;
+      g.strokeStyle = up ? '#22c55e' : '#ef4444';
+      g.beginPath(); g.moveTo(xx, y(cd.h)); g.lineTo(xx, y(cd.l)); g.stroke();
+      g.fillStyle = up ? '#22c55e' : '#ef4444';
+      var bodyH = Math.max(1, Math.abs(y(cd.o) - y(cd.c)));
+      g.fillRect(xx - 2, Math.min(y(cd.o), y(cd.c)), 4, bodyH);
+    });
+  }
+
   function drawChart(container, points, hLines) {
     var canvas = container.querySelector('#pm-canvas');
     if (!canvas) return;
+    if (state.chartMode === 'candle') {
+      drawCandles(canvas, points);
+      return;
+    }
 
     // Zeitfenster zählt Handelsminuten (nicht Uhrzeit): Nachts ist der US-Handel zu, sonst wären 2h/3h/6h am frühen
     // Morgen identisch. So reicht das Fenster bei Bedarf in den Vortag (Nachbörse/Handel) zurück.
