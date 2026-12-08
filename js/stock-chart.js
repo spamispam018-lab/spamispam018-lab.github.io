@@ -978,9 +978,9 @@ window.App.StockChart = (function () {
         var title = c.querySelector('.card-title');
         if (!title) return;
         var t = (title.textContent || '').trim();
-        if (t.indexOf('Technisches Bild') !== -1) tech = c;
-        else if (t.indexOf('Boden-Check') !== -1) bottom = c;
-        else if (t.indexOf('Auffälligkeiten') !== -1) auff = c;
+        if (t.indexOf('Technisches Bild') !== -1 || t.indexOf('Technische') !== -1) tech = c;
+        else if (t.indexOf('Boden-Check') !== -1 || t.indexOf('Boden') !== -1) bottom = c;
+        else if (t.indexOf('Auffälligkeiten') !== -1 || t.indexOf('Auffällig') !== -1) auff = c;
       });
       if (!tech || !bottom || !auff) return;
 
@@ -1022,7 +1022,7 @@ window.App.StockChart = (function () {
           if (target) target.style.display = '';
         };
       });
-    }, 50);
+    }, 200);
 
     if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
     if (window.App.Forecast) window.App.Forecast.mount(container.querySelector('#forecast-slot'), stock, closes, currentPeriod);
