@@ -11,21 +11,32 @@ from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path
 from datetime import datetime, timezone
+from pathlib import Path
 
+import lightgbm as lgb
 import numpy as np
 import pandas as pd
-import lightgbm as lgb
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from config import (
-    DATA_DIR, ML_DIR, MODEL_FILE, SCORES_FILE,
-    TECH_FEATURE_NAMES, STATIC_FEATURES, HORIZON_DAYS,
+    DATA_DIR,
+    ML_DIR,
+    MODEL_FILE,
+    SCORES_FILE,
+    TECH_FEATURE_NAMES,
+    STATIC_FEATURES,
+    HORIZON_DAYS,
 )
-from build_dataset import compute_tech_features, extract_static, load_stock
+from build_dataset import (
+    _clean_history,
+    compute_tech_features,
+    extract_static,
+    load_stock,
+)
 
 FEATURE_COLS = TECH_FEATURE_NAMES + STATIC_FEATURES
+CAT_COLS = ["sector", "country"]
 
 
 def main():
@@ -41,9 +52,18 @@ def main():
     print(f"Modell geladen: {MODEL_FILE}")
 
     # Universe
-    with open(DATA_DIR / "universe.json", "r", encoding="utf-8") as f:
+    universe_path = DATA_DIR / "universe.json"
+    if not universe_path.exists():
+        print(f"Universe fehlt: {universe_path}")
+        sys.exit(1)
+
+    with open(universe_path, "r", encoding="utf-8") as f:
         universe = json.load(f)
-    uni_map = {u["ticker"]: u for u in universe if u.get("ticker")}
+    uni_map = {
+        u["ticker"]: u
+        for u in universe
+        if isinstance(u, dict) and u.get("ticker")
+    }
 
     rows = []
     for ticker, u in uni_map.items():
@@ -51,13 +71,12 @@ def main():
         if not stock:
             continue
 
-        history = stock.get("chartHistory") or []
+        history = _clean_history(stock.get("chartHistory") or [])
         if len(history) < 30:
             continue
 
-        history = sorted(history, key=lambda x: x["date"])
-        closes = [float(h["close"]) for h in history]
-        volumes = [float(h.get("volume") or 0) for h in history]
+        closes = [h["close"] for h in history]
+        volumes = [h["volume"] for h in history]
 
         tech = compute_tech_features(closes, volumes)
         static = extract_static(stock, u)
@@ -73,6 +92,10 @@ def main():
     for col in FEATURE_COLS:
         if col not in df.columns:
             df[col] = np.nan
+
+    for col in CAT_COLS:
+        if col in df.columns and df[col].dtype == object:
+            df[col] = df[col].fillna("Unknown").astype("category")
 
     X = df[FEATURE_COLS]
     preds = model.predict(X)
