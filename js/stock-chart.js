@@ -331,7 +331,18 @@ window.App.StockChart = (function () {
     loadIntraday(t).then(function (r) {
       if (candleMode !== 'I' || !document.body.contains(canvas)) return;
       var cs = r.candles;
-      if (!cs.length) { if (info) info.textContent = 'keine Kurse'; return; }
+      if (!cs.length) {
+        if (info) info.textContent = 'keine Kurse';
+        var ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.clearRect(0, 0, canvas.width, canvas.height);
+          ctx.fillStyle = '#94a3b8';
+          ctx.font = '14px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('Keine Daten für diesen Zeitraum', canvas.width / 2, canvas.height / 2);
+        }
+        return;
+      }
       // Zeitraum filtern (nur letzte X Stunden)
       if (intraRange !== 'all' && cs.length) {
         var mins = { '30m': 30, '1h': 60, '3h': 180, '6h': 360 }[intraRange] || 360;
@@ -354,7 +365,18 @@ window.App.StockChart = (function () {
       var day = new Date(cs[0].ts * 1000).toLocaleDateString('de-DE', { weekday: 'short', day: '2-digit', month: '2-digit' });
       if (info) info.textContent = (r.live ? 'Live' : day) + ' · ' + (chg >= 0 ? '+' : '') + window.App.Format.number(chg, 1) + ' % · ' + hhmm(last.ts) + ' Uhr';
       if (r.live) intraTimer = setTimeout(function () { if (candleMode === 'I' && document.body.contains(canvas)) drawIntraday(container, canvas, currency, stock, title, leg, info); }, 120000);
-    }).catch(function () { if (info) info.textContent = 'Kurse nicht verfügbar'; });
+    }).catch(function () {
+      if (info) info.textContent = 'Kurse nicht verfügbar';
+      // Canvas leeren, damit kein alter Chart stehen bleibt
+      var ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '14px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('Keine 5-Minuten-Daten verfügbar', canvas.width / 2, canvas.height / 2);
+      }
+    });
   }
   /** Anzeige-Auswahl für Muster (Kerzen, Order Blocks, Flaggen, Fair Value Gaps) */
   var SHOW_KEY = 'chart_struct_v1';
@@ -398,7 +420,7 @@ window.App.StockChart = (function () {
       for (var a = k - 1; a >= 0; a--) { if (highs[a].price < C.price) { A = highs[a]; break; } }
       for (var e = k + 1; e < highs.length; e++) { if (highs[e].price < C.price) { E = highs[e]; break; } }
       if (!A || !E) continue;
-      if (Math.abs(A.price - E.price) / C.price > 0.05) continue; // Schultern ähnlich
+      if (Math.abs(A.price - E.price) / C.price > 0.08) continue; // Schultern ähnlich
       // Neckline ungefähr
       var neck = Math.min(A.price, E.price) * 0.98;
       var last = bars[bars.length - 1].c;
@@ -408,7 +430,7 @@ window.App.StockChart = (function () {
         name: 'Head & Shoulders',
         bias: 'bear',
         info: 'Kopf bei ' + C.price.toFixed(2) + ', Schultern ähnlich, noch vor Ausbruch.',
-        conf: 72
+        conf: 76
       };
     }
     return null;
@@ -421,7 +443,7 @@ window.App.StockChart = (function () {
     // Double Top
     for (var i = 0; i < highs.length - 1; i++) {
       for (var j = i + 1; j < highs.length; j++) {
-        if (Math.abs(highs[i].price - highs[j].price) / highs[i].price < 0.03 && (highs[j].i - highs[i].i) > 5) {
+        if (Math.abs(highs[i].price - highs[j].price) / highs[i].price < 0.045 && (highs[j].i - highs[i].i) > 4) {
           var midLow = lows.filter(function (l) { return l.i > highs[i].i && l.i < highs[j].i; });
           if (midLow.length) {
             results.push({
@@ -429,7 +451,7 @@ window.App.StockChart = (function () {
               name: 'Double Top',
               bias: 'bear',
               info: 'Zwei Hochs auf ähnlichem Niveau (' + highs[i].price.toFixed(2) + ').',
-              conf: 68
+              conf: 74
             });
           }
         }
@@ -438,7 +460,7 @@ window.App.StockChart = (function () {
     // Double Bottom
     for (var i = 0; i < lows.length - 1; i++) {
       for (var j = i + 1; j < lows.length; j++) {
-        if (Math.abs(lows[i].price - lows[j].price) / lows[i].price < 0.03 && (lows[j].i - lows[i].i) > 5) {
+        if (Math.abs(lows[i].price - lows[j].price) / lows[i].price < 0.045 && (lows[j].i - lows[i].i) > 4) {
           results.push({
             i: lows[j].i,
             name: 'Double Bottom',
@@ -1371,6 +1393,7 @@ window.App.StockChart = (function () {
     _sma: sma, _ema: ema, _rsi: rsi, _macd: macd, _bottom: bottomCheck, _vwap: rollingVwap
   };
 })();
+
 
 
 
