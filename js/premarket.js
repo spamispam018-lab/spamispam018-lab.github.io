@@ -485,10 +485,39 @@ window.App.PreMarket = (function () {
       }
     }
 
+    var dirEl = container.querySelector('#pm-direction');
+    if (!dirEl) {
+      dirEl = document.createElement('div');
+      dirEl.id = 'pm-direction';
+      dirEl.style.cssText = 'margin:8px 0;font-size:0.78rem;';
+      var momBox = container.querySelector('#pm-momentum');
+      if (momBox && momBox.parentNode) momBox.parentNode.insertBefore(dirEl, momBox.nextSibling);
+    }
     var momEl = container.querySelector('#pm-momentum');
     // FIX: Anzeige erzwingen, wenn Daten vorhanden sind
     if (momEl) {
       var mom = computeMomentum(prePoints);
+      // Einfache Richtung aus den letzten Kerzen
+      var dirHtml = '';
+      if (prePoints.length >= 8) {
+        var recent = prePoints.slice(-12);
+        var ups = 0, downs = 0;
+        for (var i = 1; i < recent.length; i++) {
+          if (recent[i].price > recent[i-1].price) ups++;
+          else if (recent[i].price < recent[i-1].price) downs++;
+        }
+        var last = recent[recent.length-1].price;
+        var first = recent[0].price;
+        var chg = (last / first - 1) * 100;
+        var bias = 'neutral';
+        if (ups > downs + 2 && chg > 0.1) bias = 'bull';
+        else if (downs > ups + 2 && chg < -0.1) bias = 'bear';
+        var col = bias === 'bull' ? '#22c55e' : bias === 'bear' ? '#ef4444' : '#94a3b8';
+        var label = bias === 'bull' ? 'Aufwärts' : bias === 'bear' ? 'Abwärts' : 'Seitwärts';
+        dirHtml = '<div style="display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:10px;background:' + col + '22;color:' + col + ';border:1px solid ' + col + '55;font-weight:700;">' +
+          label + ' · ' + (chg >= 0 ? '+' : '') + chg.toFixed(2) + ' % (letzte Kerzen)</div>';
+      }
+      if (dirEl) dirEl.innerHTML = dirHtml;
       if (mom && prePoints.length > 0) {
         var isDangerZone = (cetHour() >= 15.0 && cetHour() <= 15.5); 
         
