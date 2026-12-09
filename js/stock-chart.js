@@ -790,14 +790,9 @@ window.App.StockChart = (function () {
         '<div class="chart-note">' + bulls + ' von ' + rated + ' Signalen positiv. Reine Auswertung vergangener Kurse, keine Anlageberatung.</div>' +
       '</div>' +
 
-      bottomCardHtml(bottomCheck(closes)) +
+      
       '<div id="forecast-slot"></div>' +
       '<div class="card">' +
-        '<div class="card-header-dotted"><span class="card-title">Auffälligkeiten</span><span class="period-tag">Kennzahlen &amp; Chart</span></div>' +
-        '<div class="auff-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px;">' +
-          '<div class="auff-col auff-col-plus"><div class="auff-col-head">Auffällig günstig / stark</div>' + auffColHtml(auff.plus, 'Keine Auffälligkeit nach diesen Kriterien.') + '</div>' +
-          '<div class="auff-col auff-col-minus"><div class="auff-col-head">Auffällig teuer / schwach</div>' + auffColHtml(auff.minus, 'Keine Auffälligkeit nach diesen Kriterien.') + '</div>' +
-        '</div>' +
         '<div class="chart-note">Feste Regeln, keine Bewertung und keine Anlageberatung.</div>' +
       '</div>' +
 
@@ -969,60 +964,6 @@ window.App.StockChart = (function () {
       });
     })();
 
-
-    // Technisches Bild, Boden-Check und Auffälligkeiten in eine umschaltbare Karte
-    setTimeout(function () {
-      var cards = container.querySelectorAll('.card');
-      var tech = null, bottom = null, auff = null;
-      cards.forEach(function (c) {
-        var title = c.querySelector('.card-title');
-        if (!title) return;
-        var t = (title.textContent || '').trim();
-        if (t.indexOf('Technisches Bild') !== -1 || t.indexOf('Technische') !== -1) tech = c;
-        else if (t.indexOf('Boden-Check') !== -1 || t.indexOf('Boden') !== -1) bottom = c;
-        else if (t.indexOf('Auffälligkeiten') !== -1 || t.indexOf('Auffällig') !== -1) auff = c;
-      });
-      if (!tech || !bottom || !auff) return;
-
-      var wrapper = document.createElement('div');
-      wrapper.className = 'card';
-      wrapper.id = 'analysis-combined';
-      wrapper.innerHTML = '<div class="card-header-dotted"><span class="card-title">Technische Einschätzung</span></div>' +
-        '<div class="pill-group" id="ana-switch" style="margin:10px 0 8px;">' +
-          '<button class="pill-btn active" data-ana="tech">Technisches Bild</button>' +
-          '<button class="pill-btn" data-ana="bottom">Boden-Check</button>' +
-          '<button class="pill-btn" data-ana="auff">Auffälligkeiten</button>' +
-        '</div>' +
-        '<div id="ana-panels"></div>';
-
-      var panels = wrapper.querySelector('#ana-panels');
-      function makePanel(id, card) {
-        var panel = document.createElement('div');
-        panel.id = 'ana-' + id;
-        panel.className = 'ana-panel';
-        panel.style.display = id === 'tech' ? '' : 'none';
-        var header = card.querySelector('.card-header-dotted');
-        if (header) header.remove();
-        while (card.firstChild) panel.appendChild(card.firstChild);
-        return panel;
-      }
-      panels.appendChild(makePanel('tech', tech));
-      panels.appendChild(makePanel('bottom', bottom));
-      panels.appendChild(makePanel('auff', auff));
-
-      tech.parentNode.insertBefore(wrapper, tech);
-      [tech, bottom, auff].forEach(function (c) { if (c.parentNode) c.parentNode.removeChild(c); });
-
-      wrapper.querySelectorAll('#ana-switch .pill-btn').forEach(function (btn) {
-        btn.onclick = function () {
-          var which = btn.getAttribute('data-ana');
-          wrapper.querySelectorAll('#ana-switch .pill-btn').forEach(function (b) { b.classList.toggle('active', b === btn); });
-          wrapper.querySelectorAll('.ana-panel').forEach(function (p) { p.style.display = 'none'; });
-          var target = wrapper.querySelector('#ana-' + which);
-          if (target) target.style.display = '';
-        };
-      });
-    }, 200);
 
     if (window.App.ChartAnalyse) window.App.ChartAnalyse.mount(container.querySelector('#chart-analyse-slot'), stock, currentPeriod);
     if (window.App.Forecast) window.App.Forecast.mount(container.querySelector('#forecast-slot'), stock, closes, currentPeriod);
@@ -1463,8 +1404,6 @@ window.App.StockChart = (function () {
       { title: 'Marktzyklus-Phase', id: 'chart.cycle', desc: 'In welcher Phase des Zyklus steht die Aktie?' },
       { title: 'Muster & Chart Tools', id: 'chart.patterns', desc: 'Chartmuster, Kerzenmuster und Zeichenwerkzeuge' },
       { title: 'Technisches Bild', id: 'chart.tech', desc: 'Kurs gegenüber Linien, RSI, MACD, Momentum' },
-      { title: 'Auffälligkeiten', id: 'chart.auff', desc: 'Was günstig/stark und was teuer/schwach wirkt' },
-      { title: 'Boden-Check', id: 'chart.bottom', desc: 'Stabilisiert sich der Kurs – oder fällt er weiter?' },
       { title: 'Szenario-Chart', id: 'chart.scenario', desc: 'Mögliche Kurswege bis zu den Analystenzielen' },
       { title: 'Trend, Volumen & Signale', id: 'chart.signals', desc: 'ADX, ATR, OBV, Bollinger, Divergenzen, Unterstützungen' },
       { title: 'RSI (14)', id: 'chart.rsi', desc: 'Überkauft oder überverkauft?' },
