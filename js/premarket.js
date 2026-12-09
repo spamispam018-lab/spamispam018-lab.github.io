@@ -668,7 +668,13 @@ window.App.PreMarket = (function () {
       });
       var WIN = { '1d': 960, '6h': 360, '3h': 180, '2h': 120, '1h': 60, '30m': 30 };
       var nWin = WIN[state.chartRange] || 960;
-      var filtered = sess.length > nWin ? sess.slice(sess.length - nWin) : sess;
+      var filtered;
+      if (state.chartRange === '1d') {
+        var today = sess.length ? etDate(sess[sess.length - 1].t) : null;
+        filtered = today ? sess.filter(function (p) { return etDate(p.t) === today; }) : sess;
+      } else {
+        filtered = sess.length > nWin ? sess.slice(sess.length - nWin) : sess;
+      }
       drawCandles(canvas, filtered, state.chartRange);
       return;
     }
@@ -681,7 +687,14 @@ window.App.PreMarket = (function () {
     });
     var WIN = { '1d': 960, '6h': 360, '3h': 180, '2h': 120, '1h': 60, '30m': 30 };
     var nWin = WIN[state.chartRange] || 960;
-    var filtered = sess.length > nWin ? sess.slice(sess.length - nWin) : sess;
+    var filtered;
+    if (state.chartRange === '1d') {
+      // Nur den aktuellen Handelstag zeigen
+      var today = sess.length ? etDate(sess[sess.length - 1].t) : null;
+      filtered = today ? sess.filter(function (p) { return etDate(p.t) === today; }) : sess;
+    } else {
+      filtered = sess.length > nWin ? sess.slice(sess.length - nWin) : sess;
+    }
     var note = container.querySelector('#pm-range-note');
     if (!note) {
       note = document.createElement('div');
