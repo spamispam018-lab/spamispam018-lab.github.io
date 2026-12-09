@@ -793,7 +793,7 @@ window.App.StockChart = (function () {
       
       '<div id="forecast-slot"></div>' +
       '<div class="card">' +
-        '<div class="chart-note">Feste Regeln, keine Bewertung und keine Anlageberatung.</div>' +
+        
       '</div>' +
 
       '<div class="card">' +
@@ -917,7 +917,7 @@ window.App.StockChart = (function () {
       var wrapper = document.createElement('div');
       wrapper.className = 'card';
       wrapper.id = 'indicator-combined';
-      wrapper.innerHTML = '<div class="card-header-dotted"><span class="card-title">Indikatoren</span></div>' +
+      wrapper.innerHTML = '<div class="card-header-dotted" id="ind-header" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;"><span class="card-title">Indikatoren</span><span id="ind-chevron">▾</span></div>' +
         '<div class="pill-group" id="ind-switch" style="margin:10px 0 6px;">' +
           '<button class="pill-btn active" data-ind="price">Kurs</button>' +
           '<button class="pill-btn" data-ind="ema">EMA</button>' +
