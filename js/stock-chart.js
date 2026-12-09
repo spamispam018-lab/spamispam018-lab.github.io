@@ -883,16 +883,16 @@ window.App.StockChart = (function () {
       '<div class="card">' +
         '<div class="card-header-dotted"><span class="card-title">RSI (14)</span>' +
           '<span class="period-tag">' + (rsiLast !== null ? fmt(rsiLast, 0) : '—') + '</span></div>' +
-        '<div style="height: 130px; width: 100%; position: relative; margin-top: 8px;">' +
-          '<canvas id="chart-tab-rsi" style="width: 100%; height: 130px; display: block;"></canvas>' +
+        '<div style="height: 220px; width: 100%; position: relative; margin-top: 8px;">' +
+          '<canvas id="chart-tab-rsi" style="width: 100%; height: 220px; display: block;"></canvas>' +
         '</div>' +
         '<div class="chart-note">Über 70 = überkauft, unter 30 = überverkauft.</div>' +
       '</div>' +
 
       '<div class="card">' +
         '<div class="card-header-dotted"><span class="card-title">MACD (12/26/9)</span><span class="period-tag">' + pLabel + '</span></div>' +
-        '<div style="height: 140px; width: 100%; position: relative; margin-top: 8px;">' +
-          '<canvas id="chart-tab-macd" style="width: 100%; height: 140px; display: block;"></canvas>' +
+        '<div style="height: 220px; width: 100%; position: relative; margin-top: 8px;">' +
+          '<canvas id="chart-tab-macd" style="width: 100%; height: 220px; display: block;"></canvas>' +
         '</div>' +
         '<div class="legend-row">' + legendItem(COLORS.macd, 'MACD') + legendItem(COLORS.signal, 'Signal') + legendItem('rgba(16,185,129,0.7)', 'Histogramm') + '</div>' +
       '</div>';
