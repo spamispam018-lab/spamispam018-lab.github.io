@@ -44,7 +44,8 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type, X-App-Key'
 };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
-const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0 };
+const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0, minMl: 0 };
+const MODEL_URL = 'https://spamispam018-lab.github.io/data/signal_model.json';
 const FMODES = ['off', 'mark', 'filter'];
 let REQ = 0;                       // Abfragen in diesem Lauf (Gratis-Tarif: höchstens 50)
 const BATCH = 20, PARALLEL = 6, MAX_DEVICES = 10;
@@ -357,6 +358,49 @@ function tagSignal(sg, idxDay, tr, earn) {
   sg.earn = earn || null;
   sg.eOk = earn === undefined ? null : !earn;
 }
+// ---------------------------------------------------------------------------------------------------
+// KI-Modell (logistische Regression, trainiert nachts per GitHub Action: scripts/train_signal_model.py)
+// Merkmale exakt wie features_at() im Python-Skript
+// ---------------------------------------------------------------------------------------------------
+async function loadModel(kv) {
+  const c = await kvGet(kv, 'ml:model', null);
+  if (c && Date.now() - c.at < 6 * 3600000) return c.m;
+  try {
+    const m = JSON.parse(await fetchText(MODEL_URL + '?t=' + Math.floor(Date.now() / 3600000), { 'Accept': 'application/json' }, 6000));
+    await kv.put('ml:model', JSON.stringify({ at: Date.now(), m }));
+    return m;
+  } catch (e) { return c ? c.m : null; }
+}
+function mlFeatures(s, start, sg, idxD, tr) {
+  const pts = [];
+  for (let i = 0; i < s.c.length; i++) if (s.c[i] > 0 && s.ts[i] >= start) pts.push(s.c[i]);
+  const j = pts.length - 1;
+  if (j < 6 || !s.prev) return null;
+  const p = pts[j], n = j + 1;
+  let sx = 0, sy = 0, sxy = 0, sxx = 0;
+  for (let i = 0; i < n; i++) { sx += i; sy += pts[i]; sxy += i * pts[i]; sxx += i * i; }
+  const den = n * sxx - sx * sx, b = den ? (n * sxy - sx * sy) / den : 0, a = (sy - b * sx) / n, line = a + b * (n - 1);
+  let ss = 0;
+  for (let i = 0; i < n; i++) { const r = pts[i] - (a + b * i); ss += r * r; }
+  const sd = Math.sqrt(ss / n), lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
+  const day = (p / s.prev - 1) * 100;
+  return {
+    r15: (p / pts[j - 3] - 1) * 100, r30: (p / pts[j - 6] - 1) * 100, r60: (p / pts[Math.max(0, j - 12)] - 1) * 100,
+    day, gap: (pts[0] / s.prev - 1) * 100, z: sd > 0 ? (p - line) / sd : 0, slope: b / p * 100 * 12,
+    tfrac: Math.min(1.5, j * 5 / 390), rpos: hi > lo ? (p - lo) / (hi - lo) : 1,
+    lrvol: sg.rvol > 0 ? Math.log(sg.rvol) : null, vwapd: sg.vwap > 0 ? (p / sg.vwap - 1) * 100 : null,
+    idx: idxD == null ? null : idxD, rs: idxD == null ? null : day - idxD,
+    tr: tr ? (tr.d === 'u' ? 1 : tr.d === 'd' ? -1 : 0) : null, trs: tr ? tr.s : null,
+    us: region(sg.t) === 'us' ? 1 : 0
+  };
+}
+function mlScore(m, f) {
+  if (!m || !m.coef || !f) return null;
+  let z = m.intercept;
+  m.features.forEach((k, i) => { const v = f[k]; const x = v == null || !isFinite(v) ? 0 : (v - m.mean[i]) / (m.std[i] || 1); z += m.coef[i] * x; });
+  return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
+}
+
 /** Qualität: wie viele der bekannten Prüfungen bestanden sind (★ von max. 5) */
 function quality(sg) {
   const ks = [sg.mkt, sg.tOk, sg.vOk, sg.rsOk, sg.eOk].filter((v) => v === true || v === false);
@@ -377,6 +421,7 @@ function warnText(sg, cfg) {
   if (cfg.fRS !== 'off' && sg.rsOk === false) w.push('schwächer als der Markt');
   if (cfg.fEarn !== 'off' && sg.earn) w.push('Zahlen ' + sg.earn);
   if (sg.qMax) w.push('★' + sg.q + '/' + sg.qMax);
+  if (sg.ml != null) w.push('KI ' + sg.ml + ' %');
   return w.length ? ' · ' + w.join(', ') : '';
 }
 
@@ -827,11 +872,25 @@ async function run(env, manual) {
       if (!v) return;
       sg.rvol = v.rvol;
       sg.vOk = v.rvol == null ? null : v.rvol >= 1.5;
-      if (v.vwap) sg.vwapOk = sg.dir === 'up' ? sg.px > v.vwap : sg.px < v.vwap;
+      if (v.vwap) { sg.vwap = v.vwap; sg.vwapOk = sg.dir === 'up' ? sg.px > v.vwap : sg.px < v.vwap; }
     });
+  }
+  // KI-Wahrscheinlichkeit für steigende Signale (Plus bis Börsenschluss nach Kosten)
+  const model = await loadModel(kv).catch(() => null);
+  if (model && model.coef) {
+    const scoreIt = (sg) => {
+      if (sg.dir !== 'up' || !data[sg.t]) return;
+      const rg = region(sg.t), start = rg === 'us' ? mk.usStart : mk.euStart;
+      const iSym = rg === 'us' ? (sg.pre ? IDX.pre : IDX.us) : IDX.eu;
+      const f = mlFeatures(data[sg.t], start, sg, idxDay(iSym), trendSt.map[sg.t]);
+      const pr = mlScore(model, f);
+      if (pr != null) sg.ml = Math.round(pr * 100);
+    };
+    found.forEach(scoreIt);
   }
   cand.forEach(({ sg, key, c }) => {
     quality(sg);
+    if (model && model.usable && cfg.minMl > 0 && sg.dir === 'up' && sg.ml != null && sg.ml < cfg.minMl) return;   // KI hält das Signal für schwach
     if (filtered(sg, cfg)) return;
     if (cfg.minQ > 0 && sg.qMax && sg.q < Math.min(cfg.minQ, sg.qMax)) return;      // zu wenige Prüfungen bestanden
     day.counts[key] = { n: c.n + 1, ts: Date.now(), px: sg.px };
@@ -1047,6 +1106,7 @@ async function saveCfg(kv, body) {
   if (typeof body.usPre === 'boolean') cur.usPre = body.usPre;
   ['fMarket', 'fVol', 'fTrend', 'fRS', 'fEarn'].forEach((k) => { if (FMODES.indexOf(body[k]) !== -1) cur[k] = body[k]; });
   if (Number(body.minQ) >= 0 && Number(body.minQ) <= 5) cur.minQ = Number(body.minQ);
+  if (Number(body.minMl) >= 0 && Number(body.minMl) <= 90) cur.minMl = Number(body.minMl);
   if (Number(body.hourMin) >= 1 && Number(body.hourMin) <= 30) cur.hourMin = Number(body.hourMin);
   if (typeof body.hourPush === 'boolean') cur.hourPush = body.hourPush;
   if (typeof body.patIntra === 'boolean') cur.patIntra = body.patIntra;

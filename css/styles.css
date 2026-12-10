@@ -1747,3 +1747,12 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .mom-wf { font-size: .74rem; line-height: 1.55; margin-top: 12px; padding: 10px 12px; border-radius: 12px; background: var(--bg-tertiary); }
 .mom-wf .up { color: var(--bullish); } .mom-wf .dn { color: var(--bearish); }
 .mom-bt td span.up { color: var(--bullish); } .mom-bt td span.dn { color: var(--bearish); }
+
+/* KI-Modell-Karte */
+.ml-b { display: grid; grid-template-columns: 92px 1fr 52px 34px; gap: 6px; align-items: center; font-size: .7rem; padding: 3px 0; }
+.ml-b span, .ml-b small { color: var(--text-dim); }
+.ml-bar { height: 8px; background: var(--bg-tertiary); border-radius: 4px; overflow: hidden; }
+.ml-bar i { display: block; height: 100%; background: var(--bullish); }
+.ml-bar i.dn { background: var(--bearish); }
+.ml-b b.up { color: var(--bullish); } .ml-b b.dn { color: var(--bearish); }
+.dt-card-body #rising-ml > .card-header-dotted { display: none; }

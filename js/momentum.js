@@ -29,10 +29,10 @@ window.App.Momentum = (function () {
   function autoOn() { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } }
   function setAuto(on) { try { localStorage.setItem(AUTO_KEY, on ? '1' : '0'); } catch (e) {} }
   function localCfg() {
-    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0 };
+    var d = { minRise: 1, maxPerDay: 5, gapMin: 30, notifyDown: true, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0, minMl: 0 };
     try { return Object.assign(d, JSON.parse(localStorage.getItem(CFG_KEY) || '{}')); } catch (e) { return d; }
   }
-  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, patIntra: c.patIntra !== false, patDaily: c.patDaily !== false, fRS: c.fRS, fEarn: c.fEarn, minQ: c.minQ || 0 })); } catch (e) {} }
+  function saveCfg(c) { try { localStorage.setItem(CFG_KEY, JSON.stringify({ minRise: c.minRise, maxPerDay: c.maxPerDay, gapMin: c.gapMin, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, patIntra: c.patIntra !== false, patDaily: c.patDaily !== false, fRS: c.fRS, fEarn: c.fEarn, minQ: c.minQ || 0, minMl: c.minMl || 0 })); } catch (e) {} }
 
   function tzParts(tz, d) {
     d = d || new Date();
@@ -57,6 +57,42 @@ window.App.Momentum = (function () {
   }
 
   /** Gleiche Regel wie im Worker, für 5-Minuten-Kurse */
+  /* ---------- KI-Modell (nachts trainiert: scripts/train_signal_model.py -> data/signal_model.json) ---------- */
+  var ml = { m: null, at: 0, loading: null };
+  function loadModel() {
+    if (ml.m && Date.now() - ml.at < 3600000) return Promise.resolve(ml.m);
+    if (ml.loading) return ml.loading;
+    ml.loading = fetch('data/signal_model.json?t=' + Math.floor(Date.now() / 3600000)).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (m) { ml.m = m; ml.at = Date.now(); ml.loading = null; return m; })
+      .catch(function () { ml.loading = null; return ml.m; });
+    return ml.loading;
+  }
+  /** Merkmale wie features_at() im Python-Skript (ohne Volumen/VWAP, die kennt nur der Worker) */
+  function mlFeatures(t, s, mk, idxD) {
+    if (!s || !s.c || !s.prev) return null;
+    var start = region(t) === 'us' ? mk.usStart : mk.euStart, pts = [], i, lastTs = 0;
+    for (i = s.ts.length - 1; i >= 0; i--) if (s.ts[i]) { lastTs = s.ts[i]; break; }
+    if (lastTs < start) start = 0;
+    for (i = 0; i < s.c.length; i++) if (s.c[i] > 0 && s.ts[i] >= start) pts.push(s.c[i]);
+    var j = pts.length - 1;
+    if (j < 6) return null;
+    var p = pts[j], n = j + 1, sx = 0, sy = 0, sxy = 0, sxx = 0;
+    for (i = 0; i < n; i++) { sx += i; sy += pts[i]; sxy += i * pts[i]; sxx += i * i; }
+    var den = n * sxx - sx * sx, b = den ? (n * sxy - sx * sy) / den : 0, a = (sy - b * sx) / n, line = a + b * (n - 1), ss = 0;
+    for (i = 0; i < n; i++) { var rr = pts[i] - (a + b * i); ss += rr * rr; }
+    var sd = Math.sqrt(ss / n), lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts), day = (p / s.prev - 1) * 100;
+    return { r15: (p / pts[j - 3] - 1) * 100, r30: (p / pts[j - 6] - 1) * 100, r60: (p / pts[Math.max(0, j - 12)] - 1) * 100, day: day,
+      gap: (pts[0] / s.prev - 1) * 100, z: sd > 0 ? (p - line) / sd : 0, slope: b / p * 100 * 12, tfrac: Math.min(1.5, j * 5 / 390),
+      rpos: hi > lo ? (p - lo) / (hi - lo) : 1, lrvol: null, vwapd: null, idx: idxD == null ? null : idxD, rs: idxD == null ? null : day - idxD,
+      tr: null, trs: null, us: region(t) === 'us' ? 1 : 0 };
+  }
+  function mlScore(m, f) {
+    if (!m || !m.coef || !f) return null;
+    var z = m.intercept;
+    m.features.forEach(function (k, i) { var v = f[k], x = v == null || !isFinite(v) ? 0 : (v - m.mean[i]) / (m.std[i] || 1); z += m.coef[i] * x; });
+    return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
+  }
+
   /** Bewegung heute: Kurs, Tag, letzte Stunde (12 × 5 Min.), letzte 15 Min. – für alle Aktien */
   function moveOf(t, s, mk) {
     if (!s || !s.c || !s.prev) return null;
@@ -132,7 +168,7 @@ window.App.Momentum = (function () {
           if (m.regularMarketPrice > 0 && pc > 0) idx[sym] = (m.regularMarketPrice / pc - 1) * 100;
         }).catch(function () {});
       }));
-      return ixP.then(function () { return L.refreshAll(tickers, { concurrency: 6, intraday: true, onSeries: function (t, s) { series[t] = s; } }); }).then(function (pr) {
+      return Promise.all([ixP, loadModel()]).then(function () { return L.refreshAll(tickers, { concurrency: 6, intraday: true, onSeries: function (t, s) { series[t] = s; } }); }).then(function (pr) {
         var found = [], moves = {};
         Object.keys(series).forEach(function (t) {
           if (etf[t]) return;
@@ -156,6 +192,7 @@ window.App.Momentum = (function () {
               sg.earn = edOf[t] === dd ? 'heute' : edOf[t] === nx.toISOString().slice(0, 10) ? 'morgen' : null;
               sg.eOk = !sg.earn;
             }
+            if (upS && ml.m) { var pr = mlScore(ml.m, mlFeatures(t, series[t], mk, ic)); if (pr != null) sg.ml = Math.round(pr * 100); }
             var ks = [sg.mkt, sg.rsOk, sg.eOk].filter(function (v) { return v === true || v === false; });
             sg.q = ks.filter(function (v) { return v; }).length; sg.qMax = ks.length;
             found.push(sg);
@@ -171,6 +208,7 @@ window.App.Momentum = (function () {
           if (cfg.fRS === 'filter' && sg.rsOk === false) return;
           if (cfg.fEarn === 'filter' && sg.eOk === false) return;
           if (cfg.minQ > 0 && sg.qMax && sg.q < Math.min(cfg.minQ, sg.qMax)) return;
+          if (cfg.minMl > 0 && ml.m && ml.m.usable && sg.dir === 'up' && sg.ml != null && sg.ml < cfg.minMl) return;
           var key = sg.dir === 'down' ? 'v:' + sg.t : sg.t;                  // getrennte Zähler für steigend/fallend
           var c = day.counts[key] || { n: 0, ts: 0, px: 0 };
           var newExtreme = sg.dir === 'down' ? sg.px <= c.px * 0.995 : sg.px >= c.px * 1.005;
@@ -818,7 +856,7 @@ window.App.Momentum = (function () {
       return (uni || []).filter(function (u) { return u && u.ticker; }).map(function (u) { return { t: u.ticker, n: String(u.name || u.ticker).slice(0, 40), e: u.sector === 'ETF' ? 1 : 0, ed: u.nextEarningsDate || undefined, s: u.sector || undefined }; });
     });
   }
-  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, patIntra: c.patIntra !== false, patDaily: c.patDaily !== false, fRS: c.fRS, fEarn: c.fEarn, minQ: c.minQ || 0, enabled: true }; }
+  function serverCfg() { var c = localCfg(); return { minRise: c.minRise, notifyDown: c.notifyDown !== false, usPre: c.usPre !== false, fMarket: c.fMarket, fVol: c.fVol, fTrend: c.fTrend, hourMin: c.hourMin, hourPush: c.hourPush !== false, patIntra: c.patIntra !== false, patDaily: c.patDaily !== false, fRS: c.fRS, fEarn: c.fEarn, minQ: c.minQ || 0, minMl: c.minMl || 0, enabled: true }; }
 
   function enablePush() {
     if (!pushSupported()) return Promise.reject(new Error('Dieses Gerät kann keine Push-Nachrichten empfangen. Tipp: App über „Zum Startbildschirm hinzufügen“ installieren.'));
@@ -938,6 +976,31 @@ window.App.Momentum = (function () {
         (st.slip != null ? ' · Einstieg Ø ' + pct(st.slip) + ' über Signal-Kurs' : '') + '</div>' : '') +
       (st.n && st.n < 30 ? '<div style="font-size:.7rem;color:var(--tag-yellow);margin:4px 0;">Erst ab etwa 30 Trades aussagekräftig.</div>' : '') +
       (rows || '<div style="font-size:.78rem;color:var(--text-dim);padding:6px 0;">Noch keine abgeschlossenen Trades. Beim Verkaufen trägst du den echten Kurs ein.</div>') + '</div>';
+  }
+
+  function mlHtml(cfg) {
+    var m = ml.m, F = window.App.Format;
+    if (!m) return '<div class="card" id="rising-ml"><div class="card-header-dotted"><span class="card-title">KI-Modell</span></div><div class="cp-info" style="padding:6px 0;">Noch kein Modell. Es wird jede Nacht per GitHub Action trainiert (Actions › „KI-Modell für Signale trainieren“ – auch manuell startbar).</div></div>';
+    if (m.error) return '<div class="card" id="rising-ml"><div class="card-header-dotted"><span class="card-title">KI-Modell</span></div><div class="cp-info" style="padding:6px 0;">Letztes Training: ' + esc(m.error) + '</div></div>';
+    var v = m.validation || {}, b = v.base || {}, t4 = v.top40 || {};
+    var de = function (x, d) { return x == null ? '–' : F.number(x, d == null ? 2 : d); };
+    var NAMES = { r15: 'Anstieg 15 Min.', r30: 'Anstieg 30 Min.', r60: 'Anstieg 1 Std.', day: 'Tagesplus', gap: 'Eröffnungslücke', z: 'Abstand zur Trendlinie', slope: 'Steigung Tagestrend',
+      tfrac: 'Uhrzeit (später am Tag)', rpos: 'Lage in der Tagesspanne', lrvol: 'relatives Volumen', vwapd: 'Abstand zum VWAP', idx: 'Index heute', rs: 'Stärke ggü. Index', tr: 'Mehrtagestrend', trs: 'Steigung 20 Tage', us: 'US-Aktie' };
+    var bars = (v.buckets || []).map(function (x, i) {
+      var w = Math.max(4, Math.min(100, 50 + (x.avg || 0) * 40));
+      return '<div class="ml-b"><span>' + ['Schwächste 20 %', '20–40 %', '40–60 %', '60–80 %', 'Beste 20 %'][i] + '</span><div class="ml-bar"><i class="' + ((x.avg || 0) >= 0 ? 'up' : 'dn') + '" style="width:' + w + '%"></i></div><b class="' + ((x.avg || 0) >= 0 ? 'up' : 'dn') + '">' + pct(x.avg || 0) + '</b><small>' + (x.hit == null ? '' : Math.round(x.hit) + ' %') + '</small></div>';
+    }).join('');
+    return '<div class="card" id="rising-ml"><div class="card-header-dotted"><span class="card-title">KI-Modell</span></div>' +
+      '<div class="cp-info" style="margin-bottom:8px;">Schätzt für jedes steigende Signal die Chance, dass es bis Börsenschluss nach ' + de(m.cost) + ' % Kosten im Plus endet. Trainiert am ' + esc(new Date(m.trainedAt).toLocaleDateString('de-DE')) + ' auf ' + m.samples + ' Signalen aus ' + m.days + ' Handelstagen (' + m.tickers + ' Aktien). Ohne Modell enden ' + de(m.baseRate, 0) + ' % im Plus.</div>' +
+      '<div class="mom-wf"><b>Prüfung auf ungesehenen Tagen</b> (' + (v.testDays || 0) + ' Tage ab ' + esc(String(v.cut || '').slice(8, 10) + '.' + String(v.cut || '').slice(5, 7) + '.') + ', Treffsicherheit AUC ' + de(v.auc) + ')<br>' +
+        'Alle Signale: Ø <b class="' + ((b.avg || 0) >= 0 ? 'up' : 'dn') + '">' + pct(b.avg || 0) + '</b>, ' + de(b.hit, 0) + ' % im Plus (' + (b.n || 0) + ')<br>' +
+        'Beste 40 % laut KI: Ø <b class="' + ((t4.avg || 0) >= 0 ? 'up' : 'dn') + '">' + pct(t4.avg || 0) + '</b>, ' + de(t4.hit, 0) + ' % im Plus (' + (t4.n || 0) + ')' + (t4.lo != null ? ', Spanne ' + de(t4.lo) + ' … ' + de(t4.hi) + ' %' : '') + '<br>' +
+        (m.usable ? '✅ Die KI trennt auf ungesehenen Tagen gute von schlechten Signalen – sie darf filtern.' : '❌ Auf ungesehenen Tagen kein klarer Vorteil – die KI wird nur angezeigt („unbestätigt“), nicht zum Filtern genutzt.') + '</div>' +
+      '<div class="mom-lbl">Ergebnis nach KI-Wahrscheinlichkeit (ungesehene Tage)</div>' + bars +
+      '<div class="mom-lbl">Worauf die KI am meisten achtet</div><div class="cp-info">' + (m.importance || []).map(function (x) { return (x[1] >= 0 ? '▲ ' : '▼ ') + esc(NAMES[x[0]] || x[0]); }).join(' · ') + '</div>' +
+      '<div class="mom-filter"><b>Mindest-Wahrscheinlichkeit für Meldungen</b><small>Gilt nur, wenn die KI die Prüfung bestanden hat (✅). Sonst kommen alle Signale wie bisher.</small><div class="mom-chips">' +
+        [[0, 'Aus'], [50, '50 %'], [55, '55 %'], [60, '60 %'], [65, '65 %']].map(function (q) { return '<button type="button" class="chip-btn' + ((cfg.minMl || 0) === q[0] ? ' active' : '') + '" data-mom-minml="' + q[0] + '">' + q[1] + '</button>'; }).join('') + '</div></div>' +
+      '<div class="cp-info">Einfaches Modell (logistische Regression) mit 16 Merkmalen, jede Nacht neu trainiert. Vergangenheit ist keine Garantie; bei nur 60 Tagen Daten kann sich das Bild schnell ändern.</div></div>';
   }
 
   function riskHtml() {
@@ -1092,6 +1155,10 @@ window.App.Momentum = (function () {
     if (s.rsOk === false) t.push(['bad', (up ? 'schwächer' : 'stärker') + ' als Markt ' + pct(s.rs)]);
     if (s.earn) t.push(['bad', 'Zahlen ' + s.earn]);
     if (s.qMax) t.unshift([s.q >= Math.min(4, s.qMax) ? 'ok' : s.q <= 1 ? 'bad' : '', '★' + s.q + ' von ' + s.qMax]);
+    if (s.ml != null && up) {
+      var good = ml.m && ml.m.good ? ml.m.good * 100 : 55, usable = ml.m && ml.m.usable;
+      t.unshift([usable ? (s.ml >= good ? 'ok' : s.ml < 45 ? 'bad' : '') : '', 'KI ' + s.ml + ' %' + (usable ? '' : ' (unbestätigt)')]);
+    }
     if (s.ageMin != null && s.ageMin >= 8) t.push(['bad', 'Kurs ' + s.ageMin + ' Min. alt']);
     return t.length ? '<div class="mom-tags">' + t.map(function (x) { return '<span class="mom-tag ' + x[0] + '">' + esc(x[1]) + '</span>'; }).join('') + '</div>' : '';
   }
@@ -1294,6 +1361,7 @@ window.App.Momentum = (function () {
       watchHtml(watch) +
       positionsHtml(sigByT) +
       tradesHtml() +
+      mlHtml(cfg) +
       riskHtml() +
 
       '<div class="card" id="rising-set"><div class="card-header-dotted"><span class="card-title">Einstellungen</span></div>' +
@@ -1349,6 +1417,8 @@ window.App.Momentum = (function () {
         summary: function () { var l = positions().filter(function (p) { return !p.sold; }); return l.length ? l.length + ' offen: ' + l.map(function (p) { return p.t + (p.stopHit ? ' 🛑' : ''); }).join(', ') : 'Keine offene Position'; } },
       { id: 'mk-rising-trades', title: 'Meine Trades', desc: 'Echte Käufe und Verkäufe mit Kennzahlen',
         summary: function () { var l = trades().filter(function (t) { return t.qty; }), st2 = tradeStats(l); return st2.n ? st2.n + ' Trades · ' + eur(st2.sum) + ' · ' + Math.round(st2.hit) + ' % im Plus' : 'Noch keine Trades'; } },
+      { id: 'mk-rising-ml', title: 'KI-Modell', desc: 'Chance je Signal, nachts trainiert',
+        summary: function () { var m = ml.m; if (!m || !m.validation) return m && m.error ? 'Kein Modell: ' + m.error : 'Noch kein Modell'; return (m.usable ? '✅ ' : '❌ ') + 'AUC ' + window.App.Format.number(m.validation.auc || 0, 2) + ' · Beste 40 %: Ø ' + pct(m.validation.top40.avg || 0) + ' vs. alle ' + pct(m.validation.base.avg || 0); } },
       { id: 'mk-rising-risk', title: 'Risiko & Depot', desc: 'Positionsgröße, Tageslimits, Gebühren',
         summary: function () { var r = risk(); return window.App.Format.number(r.depot, 0) + ' € · ' + String(r.riskPct).replace('.', ',') + ' % Risiko je Trade · max. ' + (r.maxTrades || '∞') + ' Käufe/Tag'; } },
       { id: 'mk-rising-set', title: 'Einstellungen', desc: 'Automatik und Mindestbewegung',
@@ -1487,6 +1557,9 @@ window.App.Momentum = (function () {
     });
     var hp = c.querySelector('#mom-hpush');
     if (hp) hp.onclick = function () { var lc = localCfg(); lc.hourPush = lc.hourPush === false; saveCfg(lc); pushCfg(); renderRising(c); };
+    c.querySelectorAll('[data-mom-minml]').forEach(function (b) {
+      b.onclick = function () { var lc = localCfg(); lc.minMl = Number(b.getAttribute('data-mom-minml')); saveCfg(lc); pushCfg(); renderRising(c); };
+    });
     c.querySelectorAll('[data-mom-minq]').forEach(function (b) {
       b.onclick = function () { var lc = localCfg(); lc.minQ = Number(b.getAttribute('data-mom-minq')); saveCfg(lc); pushCfg(); renderRising(c); };
     });
