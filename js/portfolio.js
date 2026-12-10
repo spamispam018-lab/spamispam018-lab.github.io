@@ -543,111 +543,118 @@ window.App.Portfolio = (function () {
     var canvas = document.getElementById('pf-equity-canvas');
     if (!canvas) return;
 
-    var allDates = {};
+    var allDates = {}, priceMap = {};
     stocksData.forEach(function (sd) {
       if (!sd.stock || !sd.stock.chartHistory) return;
-      sd.stock.chartHistory.forEach(function (p) { allDates[p.date] = true; });
+      priceMap[sd.ticker] = {};
+      sd.stock.chartHistory.forEach(function (p) { if (p.close > 0) { allDates[p.date] = true; priceMap[sd.ticker][p.date] = p.close; } });
     });
+    var today = new Date().toISOString().slice(0, 10);
+    allDates[today] = true;
     var dates = Object.keys(allDates).sort();
     if (dates.length < 2) {
       canvas.parentElement.innerHTML = '<div class="state-box"><p>Zu wenige Kursdaten für Equity-Curve.</p></div>';
       return;
     }
 
-    var priceMap = {};
-    stocksData.forEach(function (sd) {
-      if (!sd.stock || !sd.stock.chartHistory) return;
-      priceMap[sd.ticker] = {};
-      sd.stock.chartHistory.forEach(function (p) { priceMap[sd.ticker][p.date] = p.close; });
-    });
+    // Käufe und Verkäufe: jede Aktie zählt erst ab ihrem Kaufdatum
+    var held = {};
+    rows.forEach(function (r) { held[r.p.ticker] = true; });
+    var txs = (window.App.Transactions ? window.App.Transactions.getAll() : []).filter(function (t) {
+      return t && t.date && t.shares > 0 && t.price > 0 && (t.type === 'buy' || t.type === 'sell') && priceMap[t.ticker];
+    }).sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+    if (!txs.length) {   // ohne Transaktionen (alte Daten): heutige Bestände ab dem ersten Kursdatum
+      txs = rows.map(function (r) { return { ticker: r.p.ticker, type: 'buy', shares: r.p.shares, price: r.p.buyPrice, date: dates[0] }; });
+    }
+    var firstTx = txs[0].date;
 
     var spanDays = { '1W': 7, '1M': 30, '3M': 91, '6M': 182, '1Y': 365 }[state.chartPeriod] || 365;
-    var lastDate = dates[dates.length - 1];
-    var cutoff = new Date(lastDate + 'T00:00:00Z');
+    var cutoff = new Date(today + 'T00:00:00Z');
     cutoff.setUTCDate(cutoff.getUTCDate() - spanDays);
     var cutoffStr = cutoff.toISOString().slice(0, 10);
-    
-    var relevantDates = dates.filter(function(d) { return d >= cutoffStr; });
-    if (relevantDates.length < 2) relevantDates = dates.slice(-10);
-
-    var values = [];
-    var invested = 0;
-    rows.forEach(function (r) { invested += r.inv; });
-
-    var lastKnown = {};
-    rows.forEach(function(r) {
-      for (var i = 0; i < dates.length; i++) {
-        var px = priceMap[r.p.ticker] && priceMap[r.p.ticker][dates[i]];
-        if (px) lastKnown[r.p.ticker] = px;
-        if (dates[i] >= cutoffStr) break;
-      }
-    });
-
-    relevantDates.forEach(function (d, index) {
-      var total = 0;
-      rows.forEach(function (r) {
-        var px = priceMap[r.p.ticker] && priceMap[r.p.ticker][d];
-        if (px) lastKnown[r.p.ticker] = px;
-        var cur = lastKnown[r.p.ticker];
-        if (cur) total += cur * r.p.shares;
-      });
-      
-      if (index === relevantDates.length - 1 && currentTotalValue > 0) {
-        total = currentTotalValue;
-      }
-      
-      values.push({ date: d, value: total || null });
-    });
-
-    var filtered = values.filter(function (v) { return v.value !== null; });
-    if (filtered.length < 2) {
-      canvas.parentElement.innerHTML = '<div class="state-box"><p>Zu wenige Kursdaten für diesen Zeitraum.</p></div>';
+    var startStr = firstTx > cutoffStr ? firstTx : cutoffStr;            // frühestens ab dem ersten Kauf
+    var rel = dates.filter(function (d) { return d >= startStr; });
+    if (rel.length < 2) {
+      canvas.parentElement.innerHTML = '<div class="state-box"><p>Dein erster Kauf ist zu frisch – die Kurve erscheint ab dem nächsten Handelstag.</p></div>';
       return;
     }
 
-    var first = filtered[0].value;
-    var last = filtered[filtered.length - 1].value;
-    var totalReturn = first > 0 ? ((last / first) - 1) * 100 : 0;
+    // Bestand und Zahlungen Tag für Tag
+    var shares = {}, lastPx = {}, ti = 0;
+    txs.forEach(function (t) { lastPx[t.ticker] = lastPx[t.ticker] || t.price; });
+    var pxOn = function (tk, d) { var v = priceMap[tk] && priceMap[tk][d]; if (v) lastPx[tk] = v; return lastPx[tk] || 0; };
+    // Stand vor dem ersten Tag des Zeitraums
+    dates.forEach(function (d) { if (d < rel[0]) Object.keys(priceMap).forEach(function (tk) { pxOn(tk, d); }); });
+    while (ti < txs.length && txs[ti].date < rel[0]) { var t0 = txs[ti++]; shares[t0.ticker] = (shares[t0.ticker] || 0) + (t0.type === 'buy' ? t0.shares : -t0.shares); }
+    var v0 = 0;
+    Object.keys(shares).forEach(function (tk) { if (shares[tk] > 0) v0 += shares[tk] * (lastPx[tk] || 0); });
 
-    var peak = first, maxDD = 0;
-    filtered.forEach(function (v) {
-      if (v.value > peak) peak = v.value;
-      var dd = peak > 0 ? (v.value / peak - 1) * 100 : 0;
-      if (dd < maxDD) maxDD = dd;
+    var values = [], flows = [], investedLine = [], base = v0, buysTotal = 0;
+    rel.forEach(function (d, k) {
+      var flow = 0;
+      while (ti < txs.length && txs[ti].date <= d) {
+        var t = txs[ti++], amt = t.shares * t.price;
+        shares[t.ticker] = (shares[t.ticker] || 0) + (t.type === 'buy' ? t.shares : -t.shares);
+        flow += t.type === 'buy' ? amt : -amt;
+        if (t.type === 'buy') buysTotal += amt;
+      }
+      var total = 0;
+      Object.keys(shares).forEach(function (tk) { var px = pxOn(tk, d); if (shares[tk] > 0) total += shares[tk] * px; });
+      if (k === rel.length - 1 && d === today && currentTotalValue > 0) total = currentTotalValue;
+      base += flow;
+      values.push({ date: d, value: total });
+      flows.push(flow);
+      investedLine.push(base);
     });
+    var filtered = values;
 
-    var rets = [];
-    for (var i = 1; i < filtered.length; i++) rets.push(filtered[i].value / filtered[i - 1].value - 1);
+    // Rendite ohne die Einzahlungen: Tagesrenditen verketten (zeitgewichtet)
+    var tw = 1, peakTw = 1, maxDD = 0, rets = [];
+    for (var i = 1; i < values.length; i++) {
+      var prev = values[i - 1].value;
+      if (!(prev > 0)) continue;
+      var r = (values[i].value - flows[i]) / prev - 1;
+      rets.push(r);
+      tw *= 1 + r;
+      if (tw > peakTw) peakTw = tw;
+      maxDD = Math.min(maxDD, (tw / peakTw - 1) * 100);
+    }
+    var totalReturn = (tw - 1) * 100;
+    var first = values[0].value || investedLine[0];
     var avg = rets.reduce(function (a, b) { return a + b; }, 0) / (rets.length || 1);
     var variance = rets.reduce(function (a, b) { return a + (b - avg) * (b - avg); }, 0) / (rets.length || 1);
     var vol = Math.sqrt(variance) * Math.sqrt(252) * 100;
+    var gainEur = values[values.length - 1].value - investedLine[investedLine.length - 1];
 
     var benchT = getBench();
     var bench = benchT ? benchCache[benchT] : null;
     if (benchT && bench === undefined) {
-      // Index erst laden, dann neu zeichnen
       loadBench(benchT).then(function () { if (document.body.contains(canvas)) drawEquityCurve(rows, stocksData, currentTotalValue); });
     }
-    // Index auf den Startwert des Depots normiert: "hätte ich die heutigen Bestände stattdessen im Index gehabt"
-    var benchVals = null, benchReturn = null;
+    // Vergleich: jeder Kauf/Verkauf am selben Tag mit demselben Betrag im Index („hätte ich stattdessen den Index gekauft“)
+    var benchVals = null, benchReturn = null, benchGain = null;
     if (bench) {
-      var bd = Object.keys(bench).sort(), bi = 0, lastB = null;
-      benchVals = filtered.map(function (v) {
-        while (bi < bd.length && bd[bi] <= v.date) { lastB = bench[bd[bi]]; bi++; }
-        return lastB;
+      var bd = Object.keys(bench).sort(), bi = 0, lastB = null, units = 0, twB = 1, prevB = null, init = false;
+      benchVals = rel.map(function (d, k) {
+        while (bi < bd.length && bd[bi] <= d) { lastB = bench[bd[bi]]; bi++; }
+        if (!lastB) return null;
+        if (!init) { units = (values[k].value - flows[k]) / lastB; init = true; }   // Startbestand
+        var valBefore = units * lastB;
+        if (prevB > 0) twB *= valBefore / prevB;
+        units += flows[k] / lastB;
+        prevB = units * lastB;
+        return prevB;
       });
-      var b0 = null;
-      for (var k = 0; k < benchVals.length; k++) { if (benchVals[k]) { b0 = benchVals[k]; break; } }
-      if (b0) {
-        benchVals = benchVals.map(function (x) { return x ? first * x / b0 : null; });
-        var bl = benchVals[benchVals.length - 1];
-        benchReturn = bl ? (bl / first - 1) * 100 : null;
-      } else benchVals = null;
+      if (benchVals.some(function (x) { return x == null; })) {
+        // Index-Daten fehlen am Anfang: dann ab dem ersten Indextag
+        if (benchVals.filter(function (x) { return x != null; }).length < 2) benchVals = null;
+      }
+      if (benchVals) { benchReturn = (twB - 1) * 100; benchGain = benchVals[benchVals.length - 1] - investedLine[investedLine.length - 1]; }
     }
     var benchLabel = (BENCHES.filter(function (b) { return b.t === benchT; })[0] || {}).label || benchT;
     var series = [
       { name: 'Portfolio', color: '#818cf8', values: filtered.map(function (v) { return v.value; }), width: 2 },
-      { name: 'Investiert', color: '#10b981', values: filtered.map(function () { return invested; }), width: 1, dash: [4, 4] }
+      { name: 'Investiert', color: '#10b981', values: investedLine, width: 1, dash: [4, 4] }
     ];
     if (benchVals) series.push({ name: benchLabel, color: '#f59e0b', values: benchVals, width: 1.5 });
     window.App.Charts.renderMultiLineChart(canvas, {
@@ -684,7 +691,9 @@ window.App.Portfolio = (function () {
         '</div>' +
         (benchReturn !== null ? '<div style="font-size:0.76rem;color:var(--text-muted);margin-top:8px;line-height:1.5;">' + benchLabel + ' im selben Zeitraum: <b style="color:' + (benchReturn >= 0 ? 'var(--bullish)' : 'var(--bearish)') + ';">' + (benchReturn >= 0 ? '+' : '') + F.number(benchReturn, 1) + ' %</b> · Depot ' +
           (totalReturn - benchReturn >= 0 ? '<b style="color:var(--bullish);">' + F.number(totalReturn - benchReturn, 1) + ' Prozentpunkte besser</b>' : '<b style="color:var(--bearish);">' + F.number(benchReturn - totalReturn, 1) + ' Prozentpunkte schlechter</b>') +
-          '<br><span style="color:var(--text-dim);font-size:0.7rem;">Vergleich mit den heutigen Beständen über den ganzen Zeitraum, ohne Käufe/Verkäufe dazwischen.</span></div>' : '');
+          (benchGain != null ? '<br>In Euro: Depot ' + (gainEur >= 0 ? '+' : '−') + F.number(Math.abs(gainEur), 0) + ' € · ' + benchLabel + ' ' + (benchGain >= 0 ? '+' : '−') + F.number(Math.abs(benchGain), 0) + ' €' : '') +
+          '<br><span style="color:var(--text-dim);font-size:0.7rem;">Ab ' + startStr.slice(8, 10) + '.' + startStr.slice(5, 7) + '.' + startStr.slice(0, 4) + (startStr === firstTx ? ' (dein erster Kauf)' : '') + '. Jede Aktie zählt ab ihrem Kaufdatum; der Index bekommt jeden Kauf und Verkauf am selben Tag mit demselben Betrag. Rendite ohne Einzahlungen gerechnet (zeitgewichtet).</span></div>' :
+          '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:8px;">Ab ' + startStr.slice(8, 10) + '.' + startStr.slice(5, 7) + '.' + startStr.slice(0, 4) + (startStr === firstTx ? ' (dein erster Kauf)' : '') + ', jede Aktie ab ihrem Kaufdatum.</div>');
     }
   }
 
