@@ -84,7 +84,38 @@ window.App.Data = (function () {
     return list;
   }
 
+  /**
+   * Nicht bereinigte Aktiensplits in der Kurshistorie ausgleichen (z. B. Sandisk: 688 → 72 an einem Tag).
+   * Sonst entstehen riesige Tagesschwankungen (ATR), falsche Stops, Muster und Renditen.
+   * Erkennung: Sprung um einen typischen Split-Faktor (2, 3, 4, 5, 10, …) und das neue Niveau hält danach.
+   */
+  var SPLIT_F = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 100];
+  function adjustSplits(hist) {
+    if (!Array.isArray(hist) || hist.length < 3) return 0;
+    var n = 0;
+    for (var i = hist.length - 1; i >= 1; i--) {
+      var a = hist[i - 1] && Number(hist[i - 1].close), b = hist[i] && Number(hist[i].close);
+      if (!(a > 0) || !(b > 0)) continue;
+      var x = a > b ? a / b : b / a, f = null;
+      if (x < 1.9) continue;
+      SPLIT_F.forEach(function (sf) { if (Math.abs(x / sf - 1) <= (sf === 2 ? 0.03 : sf < 5 ? 0.06 : 0.1)) f = sf; });
+      if (!f) continue;
+      var ok = true;
+      for (var k = i + 1; k < Math.min(hist.length, i + 4); k++) { var c = Number(hist[k].close); if (!(c > 0) || Math.abs(c / b - 1) > 0.35) ok = false; }
+      if (!ok) continue;
+      var m = a > b ? 1 / f : f;
+      for (var j = 0; j < i; j++) {
+        var p = hist[j];
+        ['close', 'open', 'high', 'low'].forEach(function (key) { if (p[key] > 0) p[key] = Math.round(p[key] * m * 10000) / 10000; });
+        if (p.volume > 0) p.volume = Math.round(p.volume / m);
+      }
+      n++;
+    }
+    return n;
+  }
+
   function withLiveStock(stock) {
+    try { if (stock && adjustSplits(stock.chartHistory)) stock.splitAdjusted = true; } catch (e) {}
     try { if (stock) { fixEarnings(stock.analysts); fixEarnings(stock); } } catch (e) {}
     try { if (window.App.Live) window.App.Live.applyStock(stock); } catch (e) {}
     return stock;
@@ -308,6 +339,7 @@ window.App.Data = (function () {
     renameGroup: renameGroup,
     getUniverse: getUniverse,
     getJsonFile: fetchJsonWithFallback,
+    adjustSplits: adjustSplits,
     getStock: getStock,
     getLongHistory: getLongHistory,
     getWatchlist: getWatchlist,

@@ -839,6 +839,8 @@ window.App.ChartAnalyse = (function () {
       else { tgt = px - 2 * (stop - px); if (tgtMode !== 'rr2') notes.push(tgtMode === 'resistance' ? 'Keine Unterstützung erkennbar, Ziel daher CRV 2:1.' : 'Kein Analystenziel unter dem Kurs, Ziel daher CRV 2:1.'); }
     }
 
+    if (A.atr > px * 0.25) notes.push('Die Tagesschwankung (ATR ' + num(A.atr / px * 100, 0) + ' % vom Kurs) ist unplausibel hoch – vermutlich ein Fehler in den Kursdaten. Stop und Ziel bitte selbst prüfen.');
+    if (isLong && stop <= 0) { stop = px * 0.5; notes.push('Rechnerischer Stop lag unter null – auf −50 % begrenzt.'); if (tgtType === 'rr2') tgt = px + 2 * (px - stop); }
     var risk = isLong ? px - stop : stop - px;
     var reward = isLong ? tgt - px : px - tgt;
     var crv = risk > 0 ? reward / risk : 0;

@@ -178,6 +178,45 @@ SPIKE_MIN = 0.12          # Ausreißer: mind. 12 % unter bzw. über BEIDEN Nachb
 SPIKE_VOL_FACTOR = 1.5    # ... und kein auffällig hohes Volumen (echte Crash-Tage haben viel Umsatz)
 
 
+SPLIT_FACTORS = [2, 3, 4, 5, 6, 8, 10, 15, 20, 25, 30, 40, 50, 100]
+
+
+def adjust_splits(pts, label=""):
+    """Nicht bereinigte Aktiensplits ausgleichen (Delta-Updates hängen neue Kurse an, ohne die alten anzupassen).
+    Sprung um einen typischen Split-Faktor, neues Niveau hält in den Tagen danach -> ältere Kurse umrechnen.
+    Gleiche Regel wie adjustSplits in js/data.js."""
+    fixes = []
+    for i in range(len(pts) - 1, 0, -1):
+        a, b = pts[i - 1].get("close"), pts[i].get("close")
+        if not a or not b or a <= 0 or b <= 0:
+            continue
+        x = a / b if a > b else b / a
+        if x < 1.9:
+            continue
+        f = None
+        for sf in SPLIT_FACTORS:
+            if abs(x / sf - 1) <= (0.03 if sf == 2 else 0.06 if sf < 5 else 0.1):
+                f = sf
+        if not f:
+            continue
+        nxt = [p.get("close") for p in pts[i + 1:i + 4]]
+        if any((not c) or c <= 0 or abs(c / b - 1) > 0.35 for c in nxt):
+            continue
+        m = 1 / f if a > b else f
+        for j in range(i):
+            p = dict(pts[j])
+            for k in ("close", "open", "high", "low"):
+                if p.get(k):
+                    p[k] = round(p[k] * m, 4)
+            if p.get("volume"):
+                p["volume"] = int(round(p["volume"] / m))
+            pts[j] = p
+        fixes.append("%s %s: Split %s:1 %s" % (label, pts[i].get("date"), f, "ausgeglichen"))
+    if fixes:
+        print("  Aktiensplit erkannt:", "; ".join(fixes))
+    return pts
+
+
 def clean_spikes(history, label=""):
     """Entfernt einzelne fehlerhafte Schlusskurse (Datenfehler bei Yahoo).
 
@@ -186,7 +225,7 @@ def clean_spikes(history, label=""):
     Er wird durch das geometrische Mittel der Nachbarn ersetzt und mit "fixed": true markiert.
     Echte Einbrüche mit hohem Umsatz bleiben unverändert.
     """
-    pts = [p for p in (history or []) if isinstance(p, dict)]
+    pts = adjust_splits([p for p in (history or []) if isinstance(p, dict)], label)
     fixes = []
     for i in range(1, len(pts) - 1):
         a, b, c = pts[i - 1].get("close"), pts[i].get("close"), pts[i + 1].get("close")
