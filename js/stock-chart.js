@@ -411,23 +411,27 @@ window.App.StockChart = (function () {
     pivAll.forEach(function (p) { if (p.confirmed) occ.push({ name: p.name, bias: p.bias, i: p.i }); });
     var stats = CP.hitRates ? CP.hitRates(SB, occ, H) : {};
 
-    var markers = [], zones = [], segments = [], items = [];
-    var add = function (it) { it.stat = stats[it.key || it.name] || null; items.push(it); };
+    // Jede Fundstelle bringt ihre eigenen Zeichnungen mit – gezeichnet wird nur, was den Trefferquoten-Filter besteht
+    var markers = [], zones = [], segments = [], items = [], D = null;
+    var newD = function () { D = { m: [], z: [], s: [] }; return D; };
+    var add = function (it) { it.stat = stats[it.key || it.name] || null; it.draw = D; items.push(it); };
     var last = bars.length - 1;
 
     if (sh.cdl) cdlAll.forEach(function (p) {
       if (!inView(p.i)) return;
-      markers.push({ index: V(p.i), type: p.bias });
+      newD();
+      D.m.push({ index: V(p.i), type: p.bias });
       add({ i: V(p.i), name: p.name, bias: p.bias, info: p.info, when: whenAt(p.i) });
     });
     if (sh.flag) st.flags.filter(function (f) { return (f.breakout != null ? f.breakout : f.to) >= off; }).slice(-3).forEach(function (f) {
+      newD();
       var col = f.bias === 'bull' ? 'rgba(34,197,94,.9)' : 'rgba(244,63,94,.9)';
       var xEnd = f.breakout != null ? f.breakout : SB.length - 1;
-      segments.push({ x1: V(f.from), y1: f.upper.a + f.upper.b * f.from, x2: V(xEnd), y2: f.upper.a + f.upper.b * xEnd, color: col, width: 1.6 });
-      segments.push({ x1: V(f.from), y1: f.lower.a + f.lower.b * f.from, x2: V(xEnd), y2: f.lower.a + f.lower.b * xEnd, color: col, width: 1.6 });
+      D.s.push({ x1: V(f.from), y1: f.upper.a + f.upper.b * f.from, x2: V(xEnd), y2: f.upper.a + f.upper.b * xEnd, color: col, width: 1.6 });
+      D.s.push({ x1: V(f.from), y1: f.lower.a + f.lower.b * f.from, x2: V(xEnd), y2: f.lower.a + f.lower.b * xEnd, color: col, width: 1.6 });
       var pl = f.bias === 'bull' ? SB[f.pole[0]].l : SB[f.pole[0]].h, ph = f.bias === 'bull' ? SB[f.pole[1]].h : SB[f.pole[1]].l;
-      segments.push({ x1: V(f.pole[0]), y1: pl, x2: V(f.pole[1]), y2: ph, color: col, dash: true, width: 1.2 });
-      if (f.breakout != null && inView(f.breakout)) markers.push({ index: V(f.breakout), type: f.bias });
+      D.s.push({ x1: V(f.pole[0]), y1: pl, x2: V(f.pole[1]), y2: ph, color: col, dash: true, width: 1.2 });
+      if (f.breakout != null && inView(f.breakout)) D.m.push({ index: V(f.breakout), type: f.bias });
       add({ i: V(f.breakout != null ? f.breakout : SB.length - 1), key: f.name + ' – Ausbruch', name: f.name + (f.breakout != null ? ' – Ausbruch' : ' – läuft noch'), bias: f.bias, info: f.info,
         when: f.breakout != null ? whenAt(f.breakout) : 'seit ' + whenAt(f.from) });
     });
@@ -435,24 +439,27 @@ window.App.StockChart = (function () {
       var live = st.obs.filter(function (o) { return o.end == null; });
       ['bull', 'bear'].forEach(function (bias) {
         live.filter(function (o) { return o.bias === bias; }).slice(-3).forEach(function (o) {
+          newD();
           var bull = bias === 'bull';
-          zones.push({ from: Math.max(-0.5, V(o.i)), to: null, top: o.top, bottom: o.bottom, label: 'OB', fill: bull ? 'rgba(59,130,246,.18)' : 'rgba(244,63,94,.14)', stroke: bull ? 'rgba(59,130,246,.75)' : 'rgba(244,63,94,.7)' });
+          D.z.push({ from: Math.max(-0.5, V(o.i)), to: null, top: o.top, bottom: o.bottom, label: 'OB', fill: bull ? 'rgba(59,130,246,.18)' : 'rgba(244,63,94,.14)', stroke: bull ? 'rgba(59,130,246,.75)' : 'rgba(244,63,94,.7)' });
           add({ i: Math.max(0, V(o.retest != null ? o.retest : o.i)), key: 'Retest ' + o.name, name: o.name + (o.retest != null ? ' – Retest' : ''), bias: bias, info: o.info,
             when: whenAt(o.i) + (o.retest != null ? ', Retest ' + whenAt(o.retest) : '') + ' · Zone ' + F.number(o.bottom, 2) + '–' + F.number(o.top, 2) });
         });
       });
     }
     if (sh.fvg) st.fvgs.filter(function (f) { return f.end == null; }).slice(-4).forEach(function (f) {
+      newD();
       var bull = f.bias === 'bull';
-      zones.push({ from: Math.max(-0.5, V(f.i)), to: null, top: f.top, bottom: f.bottom, label: 'FVG', fill: bull ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)', stroke: bull ? 'rgba(16,185,129,.55)' : 'rgba(245,158,11,.6)' });
+      D.z.push({ from: Math.max(-0.5, V(f.i)), to: null, top: f.top, bottom: f.bottom, label: 'FVG', fill: bull ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)', stroke: bull ? 'rgba(16,185,129,.55)' : 'rgba(245,158,11,.6)' });
       add({ i: Math.max(0, V(f.i)), name: f.name, bias: f.bias, info: f.info, when: whenAt(f.i) + ' · ' + F.number(f.bottom, 2) + '–' + F.number(f.top, 2) });
     });
     // Doppeltop/-boden, Schulter-Kopf-Schulter: Umriss gestrichelt, Nackenlinie durchgezogen
     if (sh.pivot) pivAll.filter(function (p) { return p.points[p.points.length - 1][0] >= off; }).slice(-2).forEach(function (p) {
+      newD();
       var col = p.bias === 'bull' ? 'rgba(34,197,94,.85)' : 'rgba(244,63,94,.85)';
-      for (var k = 1; k < p.points.length; k++) segments.push({ x1: V(p.points[k - 1][0]), y1: p.points[k - 1][1], x2: V(p.points[k][0]), y2: p.points[k][1], color: col, dash: true, width: 1.1 });
-      segments.push({ x1: V(p.neck.x1), y1: p.neck.y1, x2: V(p.neck.x2), y2: p.neck.y2, color: col, width: 1.8 });
-      if (p.confirmed && inView(p.i)) markers.push({ index: V(p.i), type: p.bias });
+      for (var k = 1; k < p.points.length; k++) D.s.push({ x1: V(p.points[k - 1][0]), y1: p.points[k - 1][1], x2: V(p.points[k][0]), y2: p.points[k][1], color: col, dash: true, width: 1.1 });
+      D.s.push({ x1: V(p.neck.x1), y1: p.neck.y1, x2: V(p.neck.x2), y2: p.neck.y2, color: col, width: 1.8 });
+      if (p.confirmed && inView(p.i)) D.m.push({ index: V(p.i), type: p.bias });
       add({ i: Math.max(0, V(p.i)), key: p.name, name: p.name + (p.confirmed ? ' – bestätigt' : ' – in Bildung'), bias: p.bias, info: p.info,
         when: (p.confirmed ? 'Bruch der Nackenlinie ' : 'letzter Punkt ') + whenAt(p.i) + ' · Nackenlinie ' + F.number(p.neck.y2, 2) });
     });
@@ -461,8 +468,9 @@ window.App.StockChart = (function () {
       var lv = CP.levels(SB), px = SB[SB.length - 1].c;
       [['support', 'Unterstützung', 'rgba(16,185,129,.75)'], ['resistance', 'Widerstand', 'rgba(244,63,94,.75)']].forEach(function (x) {
         lv[x[0]].forEach(function (l) {
-          segments.push({ x1: Math.max(0, V(l.first)), y1: l.price, x2: last, y2: l.price, color: x[2], dash: true, width: 1.3 });
-          items.push({ i: last, name: x[1] + ' ' + F.number(l.price, 2), bias: 'neutral', level: true,
+          newD();
+          D.s.push({ x1: Math.max(0, V(l.first)), y1: l.price, x2: last, y2: l.price, color: x[2], dash: true, width: 1.3 });
+          items.push({ i: last, name: x[1] + ' ' + F.number(l.price, 2), bias: 'neutral', level: true, draw: D,
             info: l.touches + '× als Wendepunkt berührt, zuletzt ' + whenAt(l.lastTouch) + '. Abstand zum Kurs ' + (l.price >= px ? '+' : '') + F.number((l.price / px - 1) * 100, 1) + ' %.',
             when: x[0] === 'support' ? 'unter dem Kurs' : 'über dem Kurs' });
         });
@@ -473,6 +481,10 @@ window.App.StockChart = (function () {
     var shown = items.filter(function (p) {
       if (!minConf || p.level) return true;
       return p.stat && p.stat.n >= 5 && p.stat.hit >= minConf;
+    });
+    shown.forEach(function (p) {
+      if (!p.draw) return;
+      markers = markers.concat(p.draw.m); zones = zones.concat(p.draw.z); segments = segments.concat(p.draw.s);
     });
 
     if (box) {
