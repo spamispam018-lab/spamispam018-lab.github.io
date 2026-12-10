@@ -21,8 +21,7 @@ window.App.PriceBias = (function () {
     return closes[closes.length - 1] / closes[closes.length - 1 - days] - 1;
   }
   function compute(stock) {
-    var hist = (stock && stock.chartHistory) || [];
-    var closes = hist.map(function (p) { return Number(p.close); }).filter(function (v) { return v > 0; });
+    var closes = Array.isArray(stock) ? stock : ((stock && stock.chartHistory) || []).map(function (p) { return Number(p.close); }).filter(function (v) { return v > 0; });
     if (closes.length < 30) return { bias: 'neutral', strength: 0, reason: 'Zu wenig Historie', details: {} };
     var last = closes[closes.length - 1], r5 = ret(closes, 5), r21 = ret(closes, 21), rsi14 = rsi(closes, 14);
     var score = 0, reasons = [];
@@ -59,9 +58,10 @@ window.App.PriceBias = (function () {
   var KEY = 'app_forecasts_v1';
   function loadAll() { try { return JSON.parse(localStorage.getItem(KEY)) || {}; } catch(e) { return {}; } }
   function saveAll(o) { try { localStorage.setItem(KEY, JSON.stringify(o)); } catch(e) {} }
-  function saveForecast(ticker, path, bias) {
+  function saveForecast(ticker, path, bias, day) {
     if (!ticker || !path || path.length < 2) return;
-    var all = loadAll(), day = new Date().toISOString().slice(0,10);
+    var all = loadAll();
+    day = day || new Date().toISOString().slice(0,10);
     all[ticker] = all[ticker] || [];
     if (all[ticker].some(function(f){return f.day===day;})) return;
     all[ticker].push({ day: day, path: path, bias: bias ? bias.bias : 'neutral', ts: Date.now() });
@@ -77,7 +77,7 @@ window.App.PriceBias = (function () {
       var idx = -1;
       if (dates) for (var i=0;i<dates.length;i++) if (String(dates[i]).slice(0,10)===f.day) { idx=i; break; }
       if (idx<0) return;
-      var h = Math.min(5, f.path.length-1), fi = idx+h;
+      var h = f.path.length-1, fi = idx+h;
       if (fi >= closes.length) return;
       var pred = f.path[h], act = closes[fi];
       if (!(pred>0) || !(act>0)) return;
@@ -88,5 +88,33 @@ window.App.PriceBias = (function () {
     });
     return n ? { n: n, maePct: abs/n, hitRate: hits/n, items: items.slice(-10) } : null;
   }
-  return { compute: compute, badgeHtml: badgeHtml, project: project, saveForecast: saveForecast, getForecasts: getForecasts, evaluate: evaluate };
+  /**
+   * Rückblick-Test: dieselbe Prognose an jedem Handelstag der letzten ~12 Monate nur mit den Kursen bis zu diesem Tag
+   * gerechnet und mit dem Kurs `days` Handelstage später verglichen. Vergleich: „Kurs bleibt gleich“ (keine Prognose).
+   */
+  function backtest(closes, days, lookback) {
+    days = days || 10; lookback = lookback || 250;
+    if (!closes || closes.length < 60 + days) return null;
+    var n = 0, hits = 0, moves = 0, errM = 0, errN = 0, inBand = 0;
+    for (var t = Math.max(40, closes.length - 1 - days - lookback); t + days < closes.length; t++) {
+      var c = closes.slice(0, t + 1), b = compute(c), path = project(c, days, b);
+      if (!path) continue;
+      var now = c[c.length - 1], pred = path[days], act = closes[t + days], sd = dailyVol(c);
+      if (!(now > 0) || !(act > 0)) continue;
+      n++;
+      errM += Math.abs(act - pred) / now; errN += Math.abs(act - now) / now;   // Fehler bezogen auf den Kurs am Prognosetag
+      if (Math.abs(pred / now - 1) > 0.001) { moves++; if ((pred > now) === (act > now)) hits++; }
+      if (sd && Math.abs(Math.log(act / pred)) <= sd * Math.sqrt(days)) inBand++;
+    }
+    return n ? { n: n, hit: moves ? hits / moves : null, moves: moves, mae: errM / n * 100, maeNaive: errN / n * 100, band: inBand / n } : null;
+  }
+  /** Tägliche Schwankung (Standardabweichung der Log-Renditen, letzte 60 Tage) */
+  function dailyVol(c) {
+    var r = [], i;
+    for (i = Math.max(1, c.length - 60); i < c.length; i++) if (c[i] > 0 && c[i - 1] > 0) r.push(Math.log(c[i] / c[i - 1]));
+    if (r.length < 10) return null;
+    var m = r.reduce(function (a, b) { return a + b; }, 0) / r.length;
+    return Math.sqrt(r.reduce(function (a, b) { return a + (b - m) * (b - m); }, 0) / (r.length - 1));
+  }
+  return { backtest: backtest, dailyVol: dailyVol, compute: compute, badgeHtml: badgeHtml, project: project, saveForecast: saveForecast, getForecasts: getForecasts, evaluate: evaluate };
 })();

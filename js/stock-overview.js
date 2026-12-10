@@ -726,6 +726,7 @@ window.App.StockOverview = (function () {
   function drawPriceChart() {
     var canvas = document.getElementById('overview-price-canvas');
     if (!canvas || !currentStock) return;
+    if (window.renderForecastCompare) window.renderForecastCompare();   // hängt nicht vom Zeitraum ab
 
     var filtered = getPeriodSeries(currentPeriod);
     var isLong = (currentPeriod === '5Y' || currentPeriod === '10Y');
@@ -764,7 +765,6 @@ window.App.StockOverview = (function () {
       values: chartData.map(function (p) { return p.close; }),
       formatY: function (v) { return window.App.Format.currency(v, cur, 0); }
     });
-    if (window.renderForecastCompare) window.renderForecastCompare(chartData);
   }
 
   function getPeriodSeries(period) {
@@ -900,30 +900,47 @@ window.App.StockOverview = (function () {
     _buildGeminiPrompt: buildGeminiPrompt   // für Tests/Debug
   };
 })();
-window.renderForecastCompare = function(chartData) {
+window.renderForecastCompare = function() {
   var slot = document.getElementById('forecast-compare-card');
   if (!slot || !window.App.PriceBias) return;
   var stock = window.App.StockOverview && window.App.StockOverview._current;
   if (!stock) return;
-  var closes = chartData.map(function(p){return p.close;});
-  var dates = chartData.map(function(p){return p.date;});
-  var bias = window.App.PriceBias.compute(stock);
-  var path = window.App.PriceBias.project(closes, 10, bias);
-  if (path) window.App.PriceBias.saveForecast(stock.ticker, path, bias);
-  var ev = window.App.PriceBias.evaluate(stock.ticker, closes, dates);
+  var PB = window.App.PriceBias, F = window.App.Format;
+  // Immer Tageskurse (nicht den gewählten Chart-Zeitraum), heute mit dem Live-Kurs
+  var hist = (stock.chartHistory || []).filter(function (p) { return p && p.close > 0; });
+  var closes = hist.map(function (p) { return Number(p.close); }), dates = hist.map(function (p) { return String(p.date).slice(0, 10); });
+  var today = new Date().toISOString().slice(0, 10);
+  if (stock.livePrice > 0 && closes.length) {
+    if (dates[dates.length - 1] < today) { closes.push(stock.livePrice); dates.push(today); } else closes[closes.length - 1] = stock.livePrice;
+  }
+  var cur = (stock.quote && stock.quote.currency) || 'EUR';
+  var bias = PB.compute(closes), path = PB.project(closes, 10, bias);
+  if (path) PB.saveForecast(stock.ticker, path, bias, dates[dates.length - 1]);
+  var ev = PB.evaluate(stock.ticker, closes, dates);
+  var bt = PB.backtest(closes, 10, 250), sd = PB.dailyVol(closes);
   var html = '<div class="card"><div class="card-header-dotted"><span class="card-title">Technische Prognose (10T)</span></div>';
-  html += '<div style="font-size:0.75rem;color:var(--text-dim);margin-bottom:8px;">Projektion auf Basis Trend + Bias. Keine Anlageberatung.</div>';
-  if (path) {
-    var last = closes[closes.length-1], end = path[path.length-1], pct = (end/last-1)*100;
-    var col = pct>=0?'#22c55e':'#ef4444';
-    html += '<div style="font-weight:700;color:'+col+';">In 10 Handelstagen: '+window.App.Format.currency(end,'EUR',2)+' ('+(pct>=0?'+':'')+pct.toFixed(1)+' %)</div>';
-    html += '<div style="font-size:0.72rem;color:var(--text-dim);">Bias: '+(bias.reason||'')+'</div>';
+  if (!path) { slot.innerHTML = html + '<div style="font-size:0.75rem;color:var(--text-dim);">Zu wenig Kursdaten.</div></div>'; return; }
+  var last = closes[closes.length - 1], end = path[path.length - 1], pct = (end / last - 1) * 100;
+  var col = pct >= 0 ? 'var(--bullish)' : 'var(--bearish)', sgn = function (v) { return (v >= 0 ? '+' : '−') + F.number(Math.abs(v), 1) + ' %'; };
+  html += '<div style="font-weight:700;color:' + col + ';">In 10 Handelstagen: ' + F.currency(end, cur, 2) + ' (' + sgn(pct) + ')</div>';
+  if (sd) {
+    var w = sd * Math.sqrt(10);
+    html += '<div style="font-size:0.74rem;color:var(--text-dim);margin-top:2px;">Übliche Schwankung in 10 Tagen: ' + F.currency(end * Math.exp(-w), cur, 2) + ' bis ' + F.currency(end * Math.exp(w), cur, 2) + ' (± ' + F.number(w * 100, 0) + ' %, etwa 2 von 3 Fällen)</div>';
   }
-  if (ev) {
-    html += '<div style="margin-top:10px;font-size:0.75rem;"><strong>Historische Richtungstreffer (5T):</strong> '+Math.round(ev.hitRate*100)+' % · Ø Fehler '+ev.maePct.toFixed(1)+' %</div>';
-  } else {
-    html += '<div style="font-size:0.72rem;color:var(--text-dim);margin-top:8px;">Noch keine vergangenen Prognosen. Die heutige wird gespeichert.</div>';
+  html += '<div style="font-size:0.72rem;color:var(--text-dim);margin-top:2px;">Trend der letzten 21 Tage fortgeschrieben, geneigt durch: ' + (bias.reason || 'kein klares Signal') + '</div>';
+  if (bt) {
+    var better = bt.mae < bt.maeNaive * 0.97, hitTxt = bt.hit == null ? '–' : Math.round(bt.hit * 100) + ' %';
+    html += '<div style="margin-top:10px;font-size:0.75rem;line-height:1.5;padding:8px 10px;border-radius:10px;background:var(--bg-tertiary);">' +
+      '<b>Wie gut war diese Prognose bei ' + (stock.ticker || 'dieser Aktie') + '?</b> Rückblick auf ' + bt.n + ' Tage (letzte 12 Monate, jeweils nur mit den Kursen bis zu dem Tag gerechnet):<br>' +
+      'Richtung stimmte: <b>' + hitTxt + '</b> (Münzwurf: 50 %)<br>' +
+      'Ø Abweichung nach 10 Tagen: <b>' + F.number(bt.mae, 1) + ' %</b> – ohne Prognose („Kurs bleibt gleich“): ' + F.number(bt.maeNaive, 1) + ' %<br>' +
+      (better ? '✅ Bei dieser Aktie etwas genauer als „Kurs bleibt gleich“.' : '❌ Nicht genauer als „Kurs bleibt gleich“ – die Zahl oben ist eher Fortschreibung als Vorhersage.') + '</div>';
   }
-  html += '</div>';
+  if (ev) html += '<div style="margin-top:8px;font-size:0.74rem;">Deine gespeicherten Prognosen (' + ev.n + '): Richtung ' + Math.round(ev.hitRate * 100) + ' % · Ø Abweichung ' + F.number(ev.maePct, 1) + ' %</div>';
+  else {
+    var saved = PB.getForecasts(stock.ticker).length;
+    html += '<div style="font-size:0.7rem;color:var(--text-dim);margin-top:8px;">' + saved + (saved === 1 ? ' Prognose' : ' Prognosen') + ' auf diesem Gerät gespeichert (beim Öffnen der Aktie, eine je Tag). Auswertung jeweils 10 Handelstage später.</div>';
+  }
+  html += '<div style="font-size:0.66rem;color:var(--text-dim);margin-top:6px;">Keine Anlageberatung.</div></div>';
   slot.innerHTML = html;
 };
