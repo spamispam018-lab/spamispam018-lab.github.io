@@ -25,13 +25,15 @@ jobs:
           python-version: '3.11'
       - name: Pakete installieren
         run: pip install yfinance pandas numpy
-      - name: Rückblick-Test Erste Kerze
+      - name: Rückblick-Test Erste Kerze (5 Min., 60 Tage)
         run: python scripts/fcr_backtest.py
+      - name: Rückblick-Test wie im Video (1 Min., 30 Tage)
+        run: FCR_TF=1m python scripts/fcr_backtest.py || true
       - name: Ergebnis speichern
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/fcr_stats.json
+          git add data/fcr_stats.json data/fcr_stats_1m.json 2>/dev/null || git add data/fcr_stats.json
           git diff --cached --quiet && exit 0
           git commit -m "Strategie-Check Erste Kerze: $(date -u +'%Y-%m-%d %H:%M') UTC"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done

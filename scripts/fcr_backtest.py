@@ -23,21 +23,23 @@ from datetime import datetime, timezone
 import numpy as np
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'data', 'fcr_stats.json')
+# FCR_TF=1m: wie im Video – erste Kerze = 5 Minuten (5 × 1 Min.), Ausbruch und Lücke auf 1-Min.-Kerzen (Yahoo: 30 Tage)
+TF = os.environ.get('FCR_TF', '5m')
+BAR_MIN = 1 if TF == '1m' else 5
+FC = 5 if TF == '1m' else 1          # Kerzen, die die erste 5-Min.-Kerze bilden
+OUT = os.path.join(ROOT, 'data', 'fcr_stats.json' if TF == '5m' else 'fcr_stats_1m.json')
 COST = 0.2            # Kosten je Trade in % (Spread + Gebühr; Einstieg per Limit ohne Slippage)
 MIN_RISK = 0.2        # Stop mindestens 0,2 % unter dem Einstieg
 MAX_RISK = 3.0        # größere Lücken: kein Trade
-VALID_BARS = 12       # Limit gilt 60 Min.
+VALID_BARS = 60 // BAR_MIN   # Limit gilt 60 Min.
 STOP_BUF = 0.0005     # Stop 0,05 % unter der Lücke
 
 
 def first_setup(o, h, l, c, max_bar):
     """Erstes Setup bis Kerze max_bar (Index der Kerze, die die Lücke abschließt)."""
-    H = h[0]
-    for i in range(2, min(len(c), max_bar + 1)):
+    H = max(h[:FC])
+    for i in range(FC + 1, min(len(c), max_bar + 1)):
         m = i - 1
-        if m < 1:
-            continue
         if not (c[m] > o[m] and c[m] > H):
             continue
         if not (l[i] > h[i - 2]):
@@ -163,7 +165,58 @@ def load_data(max_tickers=350):
     today = datetime.now(timezone.utc).date().isoformat()
     for t in list(intraday):
         intraday[t] = [d for d in intraday[t] if d['day'] < today]
+    if TF == '1m':
+        intraday = load_1m(pick)
+        for t in list(intraday):
+            intraday[t] = [d for d in intraday[t] if d['day'] < today]
+        for reg, sym in (('eu', '^GDAXI'), ('us', '^GSPC')):
+            x = load_1m([sym]).get(sym, [])
+            index_days[reg] = {d['day']: d for d in x}
     return intraday, daily, index_days
+
+
+def load_1m(pick):
+    """1-Min.-Kerzen der letzten ~29 Tage (Yahoo: höchstens 8 Tage je Abfrage)."""
+    import pandas as pd
+    import yfinance as yf
+    from datetime import timedelta
+    end = datetime.now(timezone.utc).date() + timedelta(days=1)
+    spans = [(end - timedelta(days=7 * (k + 1)), end - timedelta(days=7 * k)) for k in range(4)]
+    out = {}
+    for i in range(0, len(pick), 50):
+        chunk = pick[i:i + 50]
+        print('1 Min.:', i, flush=True)
+        parts = {t: [] for t in chunk}
+        for a, b in spans:
+            try:
+                df = yf.download(chunk, start=str(a), end=str(b), interval='1m', group_by='ticker', auto_adjust=False, prepost=False, threads=True, progress=False)
+            except Exception as e:
+                print('Fehler', e)
+                continue
+            for t in chunk:
+                try:
+                    sub = df[t] if len(chunk) > 1 else df
+                    if isinstance(sub.columns, pd.MultiIndex):
+                        sub.columns = sub.columns.get_level_values(0)
+                    sub = sub.dropna(subset=['Open', 'High', 'Low', 'Close'])
+                    if not sub.empty:
+                        parts[t].append(sub)
+                except Exception:
+                    pass
+        for t, ps in parts.items():
+            if not ps:
+                continue
+            df = pd.concat(ps).sort_index()
+            df = df[~df.index.duplicated()]
+            days = []
+            for day, g in df.groupby(df.index.date):
+                days.append({'day': str(day), 'ts': [int(x.timestamp()) for x in g.index],
+                             'o': g['Open'].astype(float).tolist(), 'h': g['High'].astype(float).tolist(),
+                             'l': g['Low'].astype(float).tolist(), 'c': g['Close'].astype(float).tolist(),
+                             'v': g['Volume'].fillna(0).astype(float).tolist()})
+            if len(days) >= 8:
+                out[t] = days
+    return out
 
 
 def trend_up(closes):
@@ -186,14 +239,14 @@ def build(intraday, daily, index_days):
         for d in range(1, len(days)):
             cur = days[d]
             o, h, l, c, v = cur['o'], cur['h'], cur['l'], cur['c'], cur['v']
-            if len(c) < 40:
+            if len(c) < 200 // BAR_MIN:
                 continue
             prev = days[d - 1]['c'][-1]
-            s = first_setup(o, h, l, c, 24)
+            s = first_setup(o, h, l, c, 120 // BAR_MIN)
             if not s:
                 continue
-            v0 = [days[k]['v'][0] for k in range(max(0, d - 5), d) if days[k]['v'] and days[k]['v'][0] > 0]
-            rvol = v[0] / (sum(v0) / len(v0)) if v0 and v[0] > 0 else None
+            v0 = [sum(days[k]['v'][:FC]) for k in range(max(0, d - 5), d) if days[k]['v'] and sum(days[k]['v'][:FC]) > 0]
+            rvol = sum(v[:FC]) / (sum(v0) / len(v0)) if v0 and sum(v[:FC]) > 0 else None
             mkt = None
             xd = ix.get(cur['day'])
             if xd:
@@ -231,7 +284,7 @@ def variants():
 def trades_for(rows, v):
     out = []
     for r in rows:
-        if r['bar'] * 5 > v['win']:
+        if r['bar'] * BAR_MIN > v['win']:
             continue
         if v['rvol'] and not (r['rvol'] is not None and r['rvol'] >= v['rvol']):
             continue
@@ -266,7 +319,7 @@ def main():
     rows = build(intraday, daily, index_days)
     days = sorted({r['day'] for r in rows})
     print('Aktien', len(intraday), 'Setups', len(rows), 'Tage', len(days), flush=True)
-    if len(days) < 15 or len(rows) < 100:
+    if len(days) < 10 or len(rows) < 100:
         print('Zu wenige Daten')
         return 0
     cut = days[int(len(days) * 2 / 3)]
@@ -289,9 +342,9 @@ def main():
         if len(ta) >= 40:
             allv.append({'label': label(v), 'v': v, 'all': stats(ta)})
     allv.sort(key=lambda x: -x['all']['avg'])
-    by_res = {k: sum(1 for r in rows if r['bar'] * 5 <= 90 and r['res'][3][0] == k) for k in ('win', 'loss', 'close', 'miss', 'nofill')}
+    by_res = {k: sum(1 for r in rows if r['bar'] * BAR_MIN <= 90 and r['res'][3][0] == k) for k in ('win', 'loss', 'close', 'miss', 'nofill')}
     out = {
-        'version': 1, 'at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'cost': COST,
+        'version': 1, 'tf': TF, 'at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'cost': COST,
         'tickers': len(intraday), 'days': len(days), 'setups': len(rows), 'cut': cut,
         'rule': {'minRisk': MIN_RISK, 'maxRisk': MAX_RISK, 'validMin': VALID_BARS * 5},
         'base': {'label': label(base), 'all': stats(trades_for(rows, base)), 'test': stats(trades_for(test, base)),
