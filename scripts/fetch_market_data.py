@@ -43,6 +43,10 @@ TICKERS_EUROPE = [
     "STLAM.MI", "NOVO-B.CO", "ITX.MC", "SAN.MC", "IBE.MC", "ENEL.MI", "ISP.MI", "RACE.MI"
 ]
 
+TICKERS_ASIA = [
+    "1211.HK"  # BYD (Hongkong, Kurse in HKD -> EUR)
+]
+
 TICKERS_ETFS = [
     "EUNL.DE", "AMEM.DE", "SPYI.DE", "SXR8.DE", "EXS1.DE", "EXV6.DE", "CSX5.DE",
     "SPY", "QQQ"  # SPDR S&P 500 ETF, Invesco QQQ (Reddit-Trends)
@@ -121,7 +125,7 @@ KNOWN_ETF_HOLDINGS = {
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from index_lists import SP500, DAX, MDAX, dedupe  # noqa: E402
 
-ALL_TICKERS = dedupe(TICKERS_USA, TICKERS_EUROPE, TICKERS_ETFS, TICKERS_SECTORS, DAX, MDAX, SP500)
+ALL_TICKERS = dedupe(TICKERS_USA, TICKERS_EUROPE, TICKERS_ASIA, TICKERS_ETFS, TICKERS_SECTORS, DAX, MDAX, SP500)
 # Index-Zugehörigkeit für die Segment-Auswahl der App (Top-Treffer, Filter)
 INDEX_SETS = {"DAX": set(DAX), "MDAX": set(MDAX), "S&P 500": set(SP500)}
 ETF_SET = set(TICKERS_ETFS) | set(TICKERS_SECTORS)
@@ -140,7 +144,7 @@ ANALYST_RECHECK_DAYS = 7
 ONLY_MODE_SLEEP_SEC = 0.5
 
 RATES_TO_EUR = {
-    "EUR": 1.0, "USD": 0.92, "GBP": 1.17, "GBp": 0.0117, "CHF": 1.04, "DKK": 0.134
+    "EUR": 1.0, "USD": 0.92, "GBP": 1.17, "GBp": 0.0117, "CHF": 1.04, "DKK": 0.134, "HKD": 0.11, "JPY": 0.0058
 }
 
 ALLOWED_SECTIONS = ["quote", "profile", "financials", "analysts", "insider", "institutional", "options", "dividends", "holdings", "history", "ratios", "perf"]
@@ -151,12 +155,14 @@ def detect_native_currency(ticker):
     if ticker.endswith(".L"): return "GBP"
     if ticker.endswith(".SW"): return "CHF"
     if ticker.endswith(".CO"): return "DKK"
+    if ticker.endswith(".HK"): return "HKD"
+    if ticker.endswith(".T"): return "JPY"
     return "USD"
 
 
 def load_live_forex():
     global RATES_TO_EUR
-    pairs = {"USD": "EURUSD=X", "GBP": "EURGBP=X", "CHF": "EURCHF=X", "DKK": "EURDKK=X"}
+    pairs = {"USD": "EURUSD=X", "GBP": "EURGBP=X", "CHF": "EURCHF=X", "DKK": "EURDKK=X", "HKD": "EURHKD=X", "JPY": "EURJPY=X"}
     try:
         tickers_str = " ".join(pairs.values())
         fx_data = yf.download(tickers_str, period="1d", interval="1m", progress=False, threads=False)
