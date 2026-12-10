@@ -778,6 +778,26 @@ window.App.ChartAnalyse = (function () {
       '<div style="margin-top:8px;" class="chart-signal-list">' + rows + '</div>' + NOTE);
   }
 
+  /** Chart-Score und „Trend, Volumen & Signale“ als Reiter in der Karte „Technisches Bild“ (weniger Karten) */
+  function techTabs(slot, A, cur) {
+    var root = slot && slot.closest ? slot.closest('#app-view-content') || document : document;
+    var tc = root.querySelector('#tech-combined');
+    if (!tc) return false;
+    var tabS = tc.querySelector('[data-tech="score"]'), tabT = tc.querySelector('[data-tech="trend"]');
+    var pS = tc.querySelector('[data-tech-panel="score"]'), pT = tc.querySelector('[data-tech-panel="trend"]');
+    if (!tabS || !pS) return false;
+    if (!A) { tabS.style.display = 'none'; tabT.style.display = 'none'; return true; }
+    var strip = function (html) { return html.replace(/^<div class="card"><div class="card-header-dotted">[\s\S]*?<\/div>/, '').replace(/<\/div>$/, ''); };
+    var V = { bull: 'Bullisch', bear: 'Bärisch', neutral: 'Neutral' }[A.label];
+    pS.innerHTML = strip(scoreCard(A));
+    pT.innerHTML = strip(signalsCard(A, cur));
+    tabS.textContent = 'Score ' + A.score;
+    tabS.title = V + ' · ' + A.score + ' / 100';
+    tabS.style.display = ''; tabT.style.display = '';
+    if (window.App.StockChart && window.App.StockChart.bindTerms) window.App.StockChart.bindTerms(tc);
+    return true;
+  }
+
   function signalsCard(A, cur) {
     var r = '';
     if (A.adx) {
@@ -791,7 +811,7 @@ window.App.ChartAnalyse = (function () {
     if (A.div) r += row(BIAS[A.div.type], A.div.text);
     if (A.brk) r += row(BIAS[A.brk.type], A.brk.text);
     r += row('var(--text-dim)', 'Nächste ' + termLink('Support') + ': ' + (A.lv.sup ? eur(A.lv.sup.p, cur) + ' (' + A.lv.sup.n + ' Berührungen, ' + num((A.lv.sup.p / A.px - 1) * 100, 1) + ' %)' : 'keine erkennbar'));
-    r += row('var(--text-dim)', 'Nächster ' + termLink('Support') + ': ' + (A.lv.res ? eur(A.lv.res.p, cur) + ' (' + A.lv.res.n + ' Berührungen, +' + num((A.lv.res.p / A.px - 1) * 100, 1) + ' %)' : 'keiner erkennbar'));
+    r += row('var(--text-dim)', 'Nächster Widerstand: ' + (A.lv.res ? eur(A.lv.res.p, cur) + ' (' + A.lv.res.n + ' Berührungen, +' + num((A.lv.res.p / A.px - 1) * 100, 1) + ' %)' : 'keiner erkennbar'));
     return card('Trend, Volumen & Signale', '', '<div class="chart-signal-list">' + r + '</div>' + NOTE);
   }
 
@@ -1084,7 +1104,7 @@ window.App.ChartAnalyse = (function () {
     if (!slot || !stock) return;
     var A = null;
     try { A = analyse(stock, period); } catch (e) { A = null; if (window.console) console.error('ChartAnalyse', e); }
-    if (!A) { slot.innerHTML = ''; return; }
+    if (!A) { slot.innerHTML = ''; techTabs(slot, null); return; }
     
     var oldToolbar = slot.querySelector('#ca-tools-toolbar');
     var savedScroll = oldToolbar ? oldToolbar.scrollLeft : 0;
@@ -1093,7 +1113,7 @@ window.App.ChartAnalyse = (function () {
     var SC = window.App.StockChart;
     slot.innerHTML = mode === 'rr'
       ? rrPeriodBar(period) + rrCard(A, stock, cur) + (SC && SC.riskVolumeCard ? '<div id="ca-riskvol">' + SC.riskVolumeCard(stock, period) + '</div>' : '')
-      : scoreCard(A) + cycleCard(A) + patternsCard(A, cur) + signalsCard(A, cur);
+      : (techTabs(slot, A, cur) ? '' : scoreCard(A)) + cycleCard(A) + patternsCard(A, cur) + (document.getElementById('tech-combined') ? '' : signalsCard(A, cur));
     
     var newToolbar = slot.querySelector('#ca-tools-toolbar');
     if (newToolbar && savedScroll > 0) newToolbar.scrollLeft = savedScroll;

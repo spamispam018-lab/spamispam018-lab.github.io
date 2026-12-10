@@ -735,10 +735,14 @@ window.App.StockChart = (function () {
           '<div class="card-header-dotted"><span class="card-title">Technisches Bild</span>' +
             '<span class="badge-pill ' + overallCls + '">' + overall + '</span></div>' +
           '<div class="pill-group" id="tech-tabs" style="margin:6px 0 10px;">' +
+            '<button class="pill-btn" data-tech="score" style="display:none;">Score</button>' +
             '<button class="pill-btn active" data-tech="sig">Signale</button>' +
+            '<button class="pill-btn" data-tech="trend" style="display:none;">Trend &amp; Volumen</button>' +
             '<button class="pill-btn" data-tech="auff">Auffälligkeiten</button>' +
             '<button class="pill-btn" data-tech="bottom">Boden-Check' + (bcBadge ? ' · ' + bcBadge : '') + '</button>' +
           '</div>' +
+          '<div class="tech-panel" data-tech-panel="score" style="display:none;"></div>' +
+          '<div class="tech-panel" data-tech-panel="trend" style="display:none;"></div>' +
           '<div class="tech-panel" data-tech-panel="sig">' +
             '<div class="chart-signal-list">' + signalRows + '</div>' +
             '<div class="chart-note">' + bulls + ' von ' + rated + ' Signalen positiv. Reine Auswertung vergangener Kurse, keine Anlageberatung.</div>' +
@@ -1369,13 +1373,11 @@ window.App.StockChart = (function () {
       { title: 'Wochenkerzen', id: 'chart.candles', desc: 'Tages- oder Wochenkerzen, zoombar' },
       { title: 'Tageskerzen', id: 'chart.candles', desc: 'Tages- oder Wochenkerzen, zoombar' },
       { title: 'Heute (5-Min.-Kerzen)', id: 'chart.candles', desc: 'Kerzen von heute, Tages- oder Wochenkerzen, zoombar' },
-      { title: 'Chart-Score', id: 'chart.score', desc: 'Gesamtbewertung des Chartbilds (0–100)' },
       { title: 'Marktzyklus-Phase', id: 'chart.cycle', desc: 'In welcher Phase des Zyklus steht die Aktie?' },
       { title: 'Muster & Chart Tools', id: 'chart.patterns', desc: 'Chartmuster, Kerzenmuster und Zeichenwerkzeuge' },
-      { title: 'Technisches Bild', id: 'chart.tech', desc: 'Signale, Auffälligkeiten und Boden-Check' },
+      { title: 'Technisches Bild', id: 'chart.tech', desc: 'Score, Signale, Trend & Volumen, Auffälligkeiten, Boden-Check' },
       { title: 'Indikatoren', id: 'chart.ind', desc: 'Kurs & Trendlinien, EMA, RSI, MACD – zoombar' },
       { title: 'Szenario-Chart', id: 'chart.scenario', desc: 'Mögliche Kurswege bis zu den Analystenzielen' },
-      { title: 'Trend, Volumen & Signale', id: 'chart.signals', desc: 'ADX, ATR, OBV, Bollinger, Divergenzen, Unterstützungen' },
       { title: 'RSI (14)', id: 'chart.rsi', desc: 'Überkauft oder überverkauft?' },
       { title: 'MACD (12/26/9)', id: 'chart.macd', desc: 'Trendwechsel-Signal mit Histogramm' }
     ];

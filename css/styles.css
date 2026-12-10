@@ -1758,3 +1758,8 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .dt-card-body #rising-ml > .card-header-dotted { display: none; }
 .cp-stat { font-size: .7rem; margin-top: 2px; color: var(--text-secondary, var(--text-dim)); }
 .dt-card-body #indicator-combined > .card-header-dotted { display: none; }
+
+/* Technisches Bild: viele Reiter – waagrecht wischbar statt umbrechen */
+#tech-tabs { display: flex; max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+#tech-tabs::-webkit-scrollbar { display: none; }
+#tech-tabs .pill-btn { flex: 0 0 auto; white-space: nowrap; }
