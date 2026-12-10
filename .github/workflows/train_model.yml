@@ -1,4 +1,4 @@
-name: KI-Modell für Signale trainieren
+name: Strategie-Check Erste Kerze
 
 on:
   schedule:
@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: train-model
+  group: fcr-check
   cancel-in-progress: false
 
 jobs:
@@ -25,14 +25,14 @@ jobs:
           python-version: '3.11'
       - name: Pakete installieren
         run: pip install yfinance pandas numpy
-      - name: Modell trainieren
-        run: python scripts/train_signal_model.py
-      - name: Modell speichern
+      - name: Rückblick-Test Erste Kerze
+        run: python scripts/fcr_backtest.py
+      - name: Ergebnis speichern
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/signal_model.json
+          git add data/fcr_stats.json
           git diff --cached --quiet && exit 0
-          git commit -m "KI-Modell für Signale trainiert: $(date -u +'%Y-%m-%d %H:%M') UTC"
+          git commit -m "Strategie-Check Erste Kerze: $(date -u +'%Y-%m-%d %H:%M') UTC"
           for i in 1 2 3; do git pull --rebase origin main && git push && exit 0; sleep 5; done
           exit 1
