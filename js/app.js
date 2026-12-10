@@ -77,14 +77,14 @@
     };
     document.body.appendChild(sc);
   }
-  page('/rising', 'Markt', 'Gestiegen & gefallen in den letzten 5 Min.', function () { withModule('Momentum', 'js/momentum.js', function (M) { M.initRising(); }); });
+  page('/rising', 'Markt', 'Ausbruch über die erste Kerze', function () { withModule('Momentum', 'js/momentum.js', function (M) { M.initRising(); }); });
   App.Router.register('/momentum', function () { App.Router.navigate('/rising'); });   // alte Links
   page('/top', 'Entdecken', 'Beste Treffer automatisch finden', function () { withModule('AutoPick', 'js/autopick.js', function (M) { M.initView(); }); });
   page('/ai', 'Entdecken', 'KI-Vorschläge', function () {
     if (App.AIInsights) App.AIInsights.initView();
   });
   page('/strategies', 'Entdecken', 'Fertige Strategien', function () { App.Strategies.initView(); });
-  page('/backtest', 'Entdecken', 'Filter-Performance simulieren', function () { App.Backtest.initView(); });
+  page('/backtest', 'Entdecken', 'Aktien filtern & finden', function () { location.replace('#/screener'); });   // Reiter entfernt, alte Links führen zum Filter
   page('/compare', 'Entdecken', 'Aktien im Vergleich', function () { App.Compare.initView(); });
   page('/compare/:ticker', 'Entdecken', 'Aktien im Vergleich', function (p) { App.Compare.initView({ ticker: p.ticker }); });
 

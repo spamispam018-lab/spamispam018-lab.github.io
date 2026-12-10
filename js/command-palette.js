@@ -38,7 +38,6 @@ window.App.CommandPalette = (function () {
       { id: 'nav:screener', label: 'Filter', desc: 'Entdecken › Aktien filtern und durchsuchen', icon: '🔍', action: nav('/screener') },
       { id: 'nav:ai', label: 'KI-Vorschläge', desc: 'Entdecken › Top 10 und Kandidaten je Sektor', icon: '✨', action: nav('/ai') },
       { id: 'nav:strategies', label: 'Strategien', desc: 'Entdecken › Value, Momentum, Dividende …', icon: '🎯', action: nav('/strategies') },
-      { id: 'nav:backtest', label: 'Backtest', desc: 'Entdecken › Filter-Performance simulieren', icon: '🧪', action: nav('/backtest') },
       { id: 'nav:compare', label: 'Vergleich', desc: 'Entdecken › Aktien vergleichen', icon: '⚖️', action: nav('/compare') },
       { id: 'nav:market', label: 'Markt-Übersicht', desc: 'Markt › Sektoren-Heatmap & Trends', icon: '📊', action: nav('/market') },
       { id: 'nav:macro', label: 'Makro', desc: 'Markt › Zinsen, Inflation, Konjunktur', icon: '🌍', action: nav('/macro') },

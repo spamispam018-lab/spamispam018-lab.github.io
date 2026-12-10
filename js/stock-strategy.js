@@ -2,7 +2,7 @@
  * js/stock-strategy.js
  * Backtest-Tab der Aktiendetailseite: Handelsstrategien auf der Kurshistorie der einzelnen Aktie simulieren
  * (SMA-Crossover, Kurs über SMA, RSI, Breakout, Momentum) und mit Buy & Hold vergleichen.
- * Berechnung in js/quant.js. Der Screener-Backtest (js/backtest.js) bleibt unverändert.
+ * Berechnung in js/quant.js.
  */
 
 window.App = window.App || {};

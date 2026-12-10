@@ -32,7 +32,6 @@ window.App.UI = (function () {
         { id: 'top', label: 'Top', route: '/top' },
         { id: 'ai', label: 'KI', route: '/ai' },
         { id: 'strategies', label: 'Strategien', route: '/strategies' },
-        { id: 'backtest', label: 'Backtest', route: '/backtest' },
         { id: 'compare', label: 'Vergleich', route: '/compare' }
       ]
     },
