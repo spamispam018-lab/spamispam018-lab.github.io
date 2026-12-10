@@ -611,21 +611,15 @@ window.App.PreMarket = (function () {
     });
   }
 
+  /** Kerzen aus den Einzelkursen bündeln und mit dem gemeinsamen Kerzenchart der App zeichnen (Achsen, Zoom) */
   function drawCandles(cv, points, range) {
     if (!cv || !points.length) return;
-    var dpr = window.devicePixelRatio || 1;
-    var W = cv.clientWidth || 320, H = cv.clientHeight || 180;
-    cv.width = W * dpr; cv.height = H * dpr;
-    var g = cv.getContext('2d');
-    g.scale(dpr, dpr);
-
     var bucketMs = 60000;
     if (range === '30m') bucketMs = 2 * 60000;
     else if (range === '1h') bucketMs = 3 * 60000;
     else if (range === '2h') bucketMs = 5 * 60000;
     else if (range === '3h' || range === '6h') bucketMs = 10 * 60000;
     else if (range === '1d') bucketMs = 15 * 60000;
-
     var candles = [], bucket = null;
     points.forEach(function (p) {
       var b = Math.floor(p.t / bucketMs);
@@ -640,22 +634,11 @@ window.App.PreMarket = (function () {
     });
     if (bucket) candles.push(bucket);
     if (!candles.length) return;
-
-    var prices = candles.flatMap(function (c) { return [c.h, c.l]; });
-    var mn = Math.min.apply(null, prices), mx = Math.max.apply(null, prices);
-    var pad = (mx - mn) * 0.05 || 1;
-    mn -= pad; mx += pad;
-    function y(v) { return 8 + (1 - (v - mn) / (mx - mn)) * (H - 30); }
-    function x(i) { return 10 + (i / (candles.length - 1 || 1)) * (W - 20); }
-    candles.forEach(function (cd, i) {
-      var xx = x(i);
-      var up = cd.c >= cd.o;
-      g.strokeStyle = up ? '#22c55e' : '#ef4444';
-      g.beginPath(); g.moveTo(xx, y(cd.h)); g.lineTo(xx, y(cd.l)); g.stroke();
-      g.fillStyle = up ? '#22c55e' : '#ef4444';
-      var bodyH = Math.max(1, Math.abs(y(cd.o) - y(cd.c)));
-      g.fillRect(xx - 3, Math.min(y(cd.o), y(cd.c)), 6, bodyH);
-    });
+    window.App.Charts.zoomable(cv, 'renderCandleChart', {
+      candles: candles,
+      labels: candles.map(function (c) { return new Date(c.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }),
+      formatY: function (v) { return window.App.Format.number(v, v < 20 ? 2 : 0); }
+    }, { minSpan: 6 });
   }
 
   function drawChart(container, points, hLines) {
@@ -678,6 +661,7 @@ window.App.PreMarket = (function () {
       drawCandles(canvas, filtered, state.chartRange);
       return;
     }
+    canvas._z = null;                               // Linienansicht: Kerzen-Zoom abmelden
 
     // Zeitfenster zählt Handelsminuten (nicht Uhrzeit): Nachts ist der US-Handel zu, sonst wären 2h/3h/6h am frühen
     // Morgen identisch. So reicht das Fenster bei Bedarf in den Vortag (Nachbörse/Handel) zurück.

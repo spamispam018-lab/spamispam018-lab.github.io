@@ -342,35 +342,22 @@ window.App.StockLive = (function () {
   }
 
 
+  /** Kerzen mit dem gemeinsamen Kerzenchart der App (Preisachse, Zeitachse, Zoom, Kauf-/Verkaufspunkte) */
   function drawCandles(cv, candles, events) {
     if (!cv || !candles.length) return;
-    var dpr = window.devicePixelRatio || 1;
-    var W = cv.clientWidth || 320, H = cv.clientHeight || 240;
-    cv.width = W * dpr; cv.height = H * dpr;
-    var g = cv.getContext('2d');
-    g.scale(dpr, dpr);
-    var prices = candles.flatMap(function (c) { return [c.h, c.l]; });
-    var mn = Math.min.apply(null, prices), mx = Math.max.apply(null, prices);
-    var pad = (mx - mn) * 0.05 || 1;
-    mn -= pad; mx += pad;
-    function y(v) { return 8 + (1 - (v - mn) / (mx - mn)) * (H - 30); }
-    function x(i) { return 10 + (i / (candles.length - 1 || 1)) * (W - 20); }
-    candles.forEach(function (cd, i) {
-      var xx = x(i);
-      var up = cd.c >= cd.o;
-      g.strokeStyle = up ? '#22c55e' : '#ef4444';
-      g.beginPath(); g.moveTo(xx, y(cd.h)); g.lineTo(xx, y(cd.l)); g.stroke();
-      g.fillStyle = up ? '#22c55e' : '#ef4444';
-      var bodyH = Math.max(1, Math.abs(y(cd.o) - y(cd.c)));
-      g.fillRect(xx - 3, Math.min(y(cd.o), y(cd.c)), 6, bodyH);
-    });
-    if (events) events.forEach(function (e) {
-      var idx = candles.findIndex(function (cd) { return Math.abs(cd.t - e.t) < 60000 * 5; });
-      if (idx >= 0) {
-        g.fillStyle = e.type === 'Buy' ? '#10b981' : '#ef4444';
-        g.beginPath(); g.arc(x(idx), y(candles[idx].c), 4, 0, 6.28); g.fill();
-      }
-    });
+    var cur = (data && data.currency) || 'EUR';
+    var bucket = state.interval * 60000;
+    var markers = (events || []).map(function (e) {
+      var idx = -1;
+      for (var k = 0; k < candles.length; k++) if (e.t >= candles[k].t - bucket && e.t <= candles[k].t + bucket) idx = k;
+      return idx >= 0 ? { index: idx, type: e.type === 'Buy' ? 'bull' : 'bear' } : null;
+    }).filter(Boolean);
+    window.App.Charts.zoomable(cv, 'renderCandleChart', {
+      candles: candles,
+      labels: candles.map(function (c) { return new Date(c.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }); }),
+      markers: markers,
+      formatY: function (v) { return window.App.Format.currency(v, cur, v < 20 ? 2 : 0); }
+    }, { minSpan: 6 });
   }
 
   function update(root) {
@@ -450,6 +437,7 @@ window.App.StockLive = (function () {
       }
       drawCandles(canvas, candles, c.events);
     } else {
+      canvas._z = null;                             // Linienansicht: Kerzen-Zoom abmelden
       var series = [{ values: c.bars.map(function (b) { return b.price; }), color: PRICE, width: 2 }];
       c.overlays.forEach(function (o) { series.push({ values: o.values, color: o.color, width: o.width || 1.5, dash: o.dash || undefined }); });
       C.renderMultiLineChart(canvas, {

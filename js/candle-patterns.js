@@ -222,5 +222,141 @@ window.App.CandlePatterns = (function () {
     return res;
   }
 
-  return { detect: detect, structures: structures, INFO: INFO, SINFO: SINFO };
+  /* ----------------------------------------------------------------------------------------
+   * Wendepunkte (Pivots), Doppelhoch/-tief, Schulter-Kopf-Schulter, Unterstützungen/Widerstände
+   * ---------------------------------------------------------------------------------------- */
+  var PINFO = {
+    'Doppeltop': 'Zwei Hochs auf ähnlichem Niveau mit einem Tief dazwischen. Erst wenn der Kurs unter dieses Tief (Nackenlinie) fällt, ist das Muster bestätigt – dann oft Wende nach unten.',
+    'Doppelboden': 'Zwei Tiefs auf ähnlichem Niveau mit einem Hoch dazwischen. Bestätigt, wenn der Kurs über dieses Hoch (Nackenlinie) steigt – dann oft Wende nach oben.',
+    'Schulter-Kopf-Schulter': 'Drei Hochs, das mittlere am höchsten, die Schultern ähnlich hoch. Bestätigt beim Schluss unter der Nackenlinie (Verbindung der beiden Tiefs) – klassisches Wendemuster nach unten.',
+    'Inverse Schulter-Kopf-Schulter': 'Drei Tiefs, das mittlere am tiefsten. Bestätigt beim Schluss über der Nackenlinie – klassisches Wendemuster nach oben.'
+  };
+  function atrArr(cd) {
+    var tr = [], out = [];
+    for (var k = 0; k < cd.length; k++) tr.push(k ? Math.max(cd[k].h - cd[k].l, Math.abs(cd[k].h - cd[k - 1].c), Math.abs(cd[k].l - cd[k - 1].c)) : cd[k].h - cd[k].l);
+    for (k = 0; k < cd.length; k++) { var s0 = 0, m0 = 0; for (var j = Math.max(0, k - 14); j < k; j++) { s0 += tr[j]; m0++; } out.push(m0 ? s0 / m0 : tr[k] || 1e-9); }
+    return out;
+  }
+  /** Wendepunkte: Hoch/Tief, das links und rechts je w Kerzen nicht übertroffen wird */
+  function pivots(cd, w) {
+    w = w || 3;
+    var out = [];
+    for (var i = w; i < cd.length - w; i++) {
+      var hi = true, lo = true;
+      for (var j = 1; j <= w; j++) {
+        if (cd[i - j].h >= cd[i].h || cd[i + j].h > cd[i].h) hi = false;
+        if (cd[i - j].l <= cd[i].l || cd[i + j].l < cd[i].l) lo = false;
+      }
+      if (hi) out.push({ i: i, type: 'high', p: cd[i].h });
+      if (lo) out.push({ i: i, type: 'low', p: cd[i].l });
+    }
+    return out;
+  }
+  function minBetween(cd, a, b, key) { var v = Infinity, at = a; for (var k = a + 1; k < b; k++) if (cd[k][key] < v) { v = cd[k][key]; at = k; } return { v: v, i: at }; }
+  function maxBetween(cd, a, b, key) { var v = -Infinity, at = a; for (var k = a + 1; k < b; k++) if (cd[k][key] > v) { v = cd[k][key]; at = k; } return { v: v, i: at }; }
+  /** Bestätigung: erster Schluss jenseits der Linie (y = f(k)) innerhalb von maxWait Kerzen nach start */
+  function confirmAt(cd, start, f, below, maxWait) {
+    for (var k = start + 1; k < Math.min(cd.length, start + 1 + maxWait); k++) if (below ? cd[k].c < f(k) : cd[k].c > f(k)) return k;
+    return null;
+  }
+
+  /**
+   * Doppeltop/-boden und (inverse) Schulter-Kopf-Schulter.
+   * Liefert [{ name, bias, i (Bestätigung bzw. letzter Punkt), confirmed, points: [[i, preis], …], neck: {x1,y1,x2,y2}, info }]
+   */
+  function pivotPatterns(cd) {
+    var out = [];
+    if (cd.length < 20) return out;
+    var at = atrArr(cd), pv = pivots(cd, 3);
+    var highs = pv.filter(function (p) { return p.type === 'high'; }), lows = pv.filter(function (p) { return p.type === 'low'; });
+    var WAIT = 20;
+    // Doppeltop / Doppelboden: zwei aufeinanderfolgende Wendepunkte gleicher Art
+    [[highs, 'Doppeltop', 'bear'], [lows, 'Doppelboden', 'bull']].forEach(function (cfg) {
+      var list = cfg[0], top = cfg[2] === 'bear';
+      for (var k = 1; k < list.length; k++) {
+        var a = list[k - 1], b = list[k];
+        if (b.i - a.i < 5) continue;
+        var tol = Math.max(0.015 * b.p, 0.6 * at[b.i]);
+        if (Math.abs(a.p - b.p) > tol) continue;
+        var mid = top ? minBetween(cd, a.i, b.i, 'l') : maxBetween(cd, a.i, b.i, 'h');
+        var depth = top ? Math.min(a.p, b.p) - mid.v : mid.v - Math.max(a.p, b.p);
+        if (depth < 1.5 * at[b.i]) continue;                              // Zwischentief/-hoch muss deutlich sein
+        var neckV = mid.v;
+        var conf = confirmAt(cd, b.i, function () { return neckV; }, top, WAIT);
+        // Zwischen zweitem Punkt und Bestätigung darf der Kurs nicht deutlich über/unter das Muster laufen
+        var broken = false;
+        for (var z = b.i + 1; z < (conf == null ? Math.min(cd.length, b.i + WAIT) : conf); z++) if (top ? cd[z].h > Math.max(a.p, b.p) + 0.3 * at[z] : cd[z].l < Math.min(a.p, b.p) - 0.3 * at[z]) { broken = true; break; }
+        if (broken) continue;
+        out.push({ name: cfg[1], bias: cfg[2], i: conf != null ? conf : b.i, confirmed: conf != null, info: PINFO[cfg[1]],
+          points: [[a.i, a.p], [mid.i, mid.v], [b.i, b.p]], neck: { x1: mid.i, y1: neckV, x2: conf != null ? conf : cd.length - 1, y2: neckV } });
+      }
+    });
+    // Schulter-Kopf-Schulter (Hochs) bzw. invers (Tiefs): drei aufeinanderfolgende Wendepunkte
+    [[highs, 'Schulter-Kopf-Schulter', 'bear'], [lows, 'Inverse Schulter-Kopf-Schulter', 'bull']].forEach(function (cfg) {
+      var list = cfg[0], top = cfg[2] === 'bear';
+      for (var k = 2; k < list.length; k++) {
+        var A = list[k - 2], C = list[k - 1], E = list[k], a2 = at[C.i];
+        var headOk = top ? C.p - Math.max(A.p, E.p) >= a2 : Math.min(A.p, E.p) - C.p >= a2;
+        if (!headOk) continue;
+        if (Math.abs(A.p - E.p) > Math.max(0.04 * C.p, 1.5 * a2)) continue;   // Schultern ähnlich hoch
+        var B = top ? minBetween(cd, A.i, C.i, 'l') : maxBetween(cd, A.i, C.i, 'h');
+        var D = top ? minBetween(cd, C.i, E.i, 'l') : maxBetween(cd, C.i, E.i, 'h');
+        if (top ? (A.p <= B.v || E.p <= D.v) : (A.p >= B.v || E.p >= D.v)) continue;
+        var slope = (D.v - B.v) / Math.max(1, D.i - B.i);
+        var neckF = function (x) { return B.v + slope * (x - B.i); };
+        var conf = confirmAt(cd, E.i, neckF, top, WAIT);
+        out.push({ name: cfg[1], bias: cfg[2], i: conf != null ? conf : E.i, confirmed: conf != null, info: PINFO[cfg[1]],
+          points: [[A.i, A.p], [B.i, B.v], [C.i, C.p], [D.i, D.v], [E.i, E.p]],
+          neck: { x1: B.i, y1: B.v, x2: conf != null ? conf : cd.length - 1, y2: neckF(conf != null ? conf : cd.length - 1) } });
+      }
+    });
+    return out.sort(function (x, y) { return x.i - y.i; });
+  }
+
+  /**
+   * Unterstützungen/Widerstände: Wendepunkte, die auf ähnlichem Niveau mehrfach berührt wurden.
+   * Liefert { support: [{price, touches, first}], resistance: [...] } – je die zwei nächsten zum aktuellen Kurs.
+   */
+  function levels(cd) {
+    var res = { support: [], resistance: [] };
+    if (cd.length < 20) return res;
+    var at = atrArr(cd), pv = pivots(cd, 3), last = cd[cd.length - 1].c;
+    var tol = 0.5 * at[cd.length - 1];
+    var clusters = [];
+    pv.slice().sort(function (a, b) { return a.p - b.p; }).forEach(function (p) {
+      var c = clusters[clusters.length - 1];
+      if (c && p.p - c.max <= tol) { c.ps.push(p); c.max = p.p; }
+      else clusters.push({ ps: [p], max: p.p });
+    });
+    clusters.forEach(function (c) {
+      if (c.ps.length < 2) return;
+      var price = c.ps.reduce(function (a, p) { return a + p.p; }, 0) / c.ps.length;
+      var lv = { price: price, touches: c.ps.length, first: Math.min.apply(null, c.ps.map(function (p) { return p.i; })), lastTouch: Math.max.apply(null, c.ps.map(function (p) { return p.i; })) };
+      (price < last ? res.support : res.resistance).push(lv);
+    });
+    res.support.sort(function (a, b) { return b.price - a.price; });
+    res.resistance.sort(function (a, b) { return a.price - b.price; });
+    res.support = res.support.slice(0, 2); res.resistance = res.resistance.slice(0, 2);
+    return res;
+  }
+
+  /**
+   * Trefferquote je Muster: Wie oft ging der Kurs nach dem Muster innerhalb von h Kerzen in die erwartete Richtung?
+   * occ: [{ name, bias, i }]. Liefert { name: { n, hits, hit (%), avg (% Bewegung in Musterrichtung) } }
+   */
+  function hitRates(cd, occ, h) {
+    var st = {};
+    occ.forEach(function (o) {
+      if (o.bias !== 'bull' && o.bias !== 'bear') return;
+      var j = o.i + h;
+      if (j >= cd.length) return;                                        // zu jung: Ausgang noch offen
+      var mv = (cd[j].c / cd[o.i].c - 1) * 100 * (o.bias === 'bull' ? 1 : -1);
+      var s = st[o.name] = st[o.name] || { n: 0, hits: 0, sum: 0 };
+      s.n++; s.sum += mv; if (mv > 0) s.hits++;
+    });
+    Object.keys(st).forEach(function (k) { var s = st[k]; s.hit = s.hits / s.n * 100; s.avg = s.sum / s.n; });
+    return st;
+  }
+
+  return { detect: detect, structures: structures, pivots: pivots, pivotPatterns: pivotPatterns, levels: levels, hitRates: hitRates, INFO: INFO, SINFO: SINFO, PINFO: PINFO };
 })();

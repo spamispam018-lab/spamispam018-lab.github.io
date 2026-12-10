@@ -1756,3 +1756,5 @@ button.ui-switch { border: 0; cursor: pointer; padding: 0; }
 .ml-bar i.dn { background: var(--bearish); }
 .ml-b b.up { color: var(--bullish); } .ml-b b.dn { color: var(--bearish); }
 .dt-card-body #rising-ml > .card-header-dotted { display: none; }
+.cp-stat { font-size: .7rem; margin-top: 2px; color: var(--text-secondary, var(--text-dim)); }
+.dt-card-body #indicator-combined > .card-header-dotted { display: none; }

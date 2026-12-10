@@ -14,8 +14,9 @@ window.App.StockChart = (function () {
   var candleMode = 'W';                 // 'D' = Tageskerzen, 'W' = Wochenkerzen
   try { var cm0 = localStorage.getItem('chart_candle_mode_v1'); candleMode = cm0 === 'D' || cm0 === 'I' ? cm0 : 'W'; } catch (e) {}
   var intraRange = '6h';
-  var minConf = 50; // Mindest-Confidence für Muster (0-100)
-  try { var mc = localStorage.getItem('chart_min_conf_v1'); if (mc) minConf = parseInt(mc, 10) || 50; } catch (e) {}              // '30m', '1h', '3h', '6h', 'all' – nur für Heute
+  var minConf = 0;                      // Mindest-Trefferquote für angezeigte Muster in % (0 = alle)
+  try { var mc = localStorage.getItem('chart_min_hit_v1'); if (mc) minConf = parseInt(mc, 10) || 0; } catch (e) {}
+  // intraRange: '30m', '1h', '3h', '6h', 'all' – nur für Heute
   try { var ir = localStorage.getItem('chart_intra_range_v1'); if (ir) intraRange = ir; } catch (e) {}
   var intraTimer = 0;
   var dailyCache = {};                  // Ticker -> { at, candles } (echte Tageskerzen vom Kurs-Proxy)
@@ -297,7 +298,7 @@ window.App.StockChart = (function () {
       var take = Math.min(daily ? Math.round(candleWeeks * 5) : candleWeeks, bars.length);
       var shown = bars.slice(-take);
       var marks = candlePatterns(container, shown, function (b) { return daily ? deDate(b.date) : 'Woche ab ' + deDate(b.key || b.date); }, daily,
-        function () { paint(bars, note); });
+        function () { paint(bars, note); }, { statBars: bars, offset: bars.length - take, h: daily ? 5 : 4, hLabel: daily ? '5 Handelstagen' : '4 Wochen' });
       window.App.Charts.zoomable(canvas, 'renderCandleChart', {
         candles: shown,
         labels: shown.map(function (w) { return daily ? deDay(w.date) : shortLabel(w.date); }),
@@ -350,10 +351,12 @@ window.App.StockChart = (function () {
         cs = cs.filter(function (c) { return c.ts >= cut; });
         if (!cs.length) cs = r.candles.slice(-1); // Fallback
       }
-      var pv = 0, vv = 0, vw = cs.map(function (c) { var tp = (c.h + c.l + c.c) / 3; pv += tp * c.v; vv += c.v; return vv > 0 ? pv / vv : null; });
+      // VWAP ab Tagesbeginn (nicht erst ab dem gewählten Ausschnitt)
+      var pv = 0, vv = 0, vwAll = r.candles.map(function (c) { var tp = (c.h + c.l + c.c) / 3; pv += tp * c.v; vv += c.v; return vv > 0 ? pv / vv : null; });
+      var offI = r.candles.length - cs.length, vw = vwAll.slice(offI);
       var prevLine = cs.map(function () { return r.prev || null; });
       var marks = candlePatterns(container, cs, function (b) { return hhmm(b.ts) + ' Uhr'; }, true,
-        function () { drawIntraday(container, canvas, currency, stock, title, leg, info); });
+        function () { drawIntraday(container, canvas, currency, stock, title, leg, info); }, { statBars: r.candles, offset: offI, h: 6, hLabel: '30 Minuten' });
       window.App.Charts.zoomable(canvas, 'renderCandleChart', {
         candles: cs,
         markers: marks.markers, zones: marks.zones, segments: marks.segments,
@@ -386,188 +389,114 @@ window.App.StockChart = (function () {
     return d;
   }
 
-  /** Kerzenmuster + Formationen erkennen: Markierungen/Zonen/Linien für den Chart + Liste unter dem Chart */
+  /**
+   * Kerzenmuster + Formationen erkennen: Markierungen/Zonen/Linien für den Chart + Liste unter dem Chart.
+   * bars = sichtbare Kerzen; opt.statBars = alle geladenen Kerzen (für die Trefferquote), opt.offset = Index der
+   * ersten sichtbaren Kerze in statBars, opt.h = Kerzen bis zur Erfolgsmessung, opt.hLabel = Text dazu.
+   */
+  function candlePatterns(container, bars, whenFn, unit, redraw, opt) {
+    opt = opt || {};
+    var CP = window.App.CandlePatterns, box = container.querySelector('#candle-patterns'), sh = showOpts(), F = window.App.Format;
+    var SB = opt.statBars || bars, off = opt.offset || 0, H = opt.h || 5, HL = opt.hLabel || (H + ' Kerzen');
+    if (!CP || !SB.length) return { markers: [], zones: [], segments: [] };
+    var inView = function (i) { return i >= off && i - off < bars.length; };
+    var V = function (i) { return i - off; };
+    var whenAt = function (i) { return whenFn(SB[i]); };
 
-  // --- Pivot-basierte Muster (inspiriert von stock-pattern) ---
-  function getPivots(bars, left, right) {
-    left = left || 5; right = right || 5;
-    var pivots = [];
-    for (var i = left; i < bars.length - right; i++) {
-      var isHigh = true, isLow = true;
-      var h = bars[i].h || bars[i].high || bars[i].c;
-      var l = bars[i].l || bars[i].low || bars[i].c;
-      for (var j = 1; j <= left; j++) {
-        if ((bars[i - j].h || bars[i - j].c) >= h) isHigh = false;
-        if ((bars[i - j].l || bars[i - j].c) <= l) isLow = false;
-      }
-      for (var j = 1; j <= right; j++) {
-        if ((bars[i + j].h || bars[i + j].c) >= h) isHigh = false;
-        if ((bars[i + j].l || bars[i + j].c) <= l) isLow = false;
-      }
-      if (isHigh) pivots.push({ i: i, type: 'high', price: h });
-      if (isLow) pivots.push({ i: i, type: 'low', price: l });
-    }
-    return pivots;
-  }
+    // Alle Vorkommen im ganzen geladenen Zeitraum – Grundlage der Trefferquote
+    var cdlAll = CP.detect(SB), st = CP.structures(SB), pivAll = CP.pivotPatterns ? CP.pivotPatterns(SB) : [];
+    var occ = cdlAll.map(function (p) { return { name: p.name, bias: p.bias, i: p.i }; });
+    st.flags.forEach(function (f) { if (f.breakout != null) occ.push({ name: f.name + ' – Ausbruch', bias: f.bias, i: f.breakout }); });
+    st.obs.forEach(function (o) { if (o.retest != null) occ.push({ name: 'Retest ' + o.name, bias: o.bias, i: o.retest }); });
+    pivAll.forEach(function (p) { if (p.confirmed) occ.push({ name: p.name, bias: p.bias, i: p.i }); });
+    var stats = CP.hitRates ? CP.hitRates(SB, occ, H) : {};
 
-  function detectHeadShoulders(bars, pivots) {
-    var highs = pivots.filter(function (p) { return p.type === 'high'; });
-    if (highs.length < 3) return null;
-    // Suche nach H&S: A (shoulder) < C (head) > E (shoulder), B und D tiefer
-    for (var k = 1; k < highs.length - 1; k++) {
-      var C = highs[k];
-      var A = null, E = null;
-      for (var a = k - 1; a >= 0; a--) { if (highs[a].price < C.price) { A = highs[a]; break; } }
-      for (var e = k + 1; e < highs.length; e++) { if (highs[e].price < C.price) { E = highs[e]; break; } }
-      if (!A || !E) continue;
-      if (Math.abs(A.price - E.price) / C.price > 0.08) continue; // Schultern ähnlich
-      // Neckline ungefähr
-      var neck = Math.min(A.price, E.price) * 0.98;
-      var last = bars[bars.length - 1].c;
-      if (last < neck) continue; // noch nicht ausgebrochen
-      return {
-        i: C.i,
-        name: 'Head & Shoulders',
-        bias: 'bear',
-        info: 'Kopf bei ' + C.price.toFixed(2) + ', Schultern ähnlich, noch vor Ausbruch.',
-        conf: 76
-      };
-    }
-    return null;
-  }
-
-  function detectDoubleTopBottom(bars, pivots) {
-    var highs = pivots.filter(function (p) { return p.type === 'high'; });
-    var lows = pivots.filter(function (p) { return p.type === 'low'; });
-    var results = [];
-    // Double Top
-    for (var i = 0; i < highs.length - 1; i++) {
-      for (var j = i + 1; j < highs.length; j++) {
-        if (Math.abs(highs[i].price - highs[j].price) / highs[i].price < 0.045 && (highs[j].i - highs[i].i) > 4) {
-          var midLow = lows.filter(function (l) { return l.i > highs[i].i && l.i < highs[j].i; });
-          if (midLow.length) {
-            results.push({
-              i: highs[j].i,
-              name: 'Double Top',
-              bias: 'bear',
-              info: 'Zwei Hochs auf ähnlichem Niveau (' + highs[i].price.toFixed(2) + ').',
-              conf: 74
-            });
-          }
-        }
-      }
-    }
-    // Double Bottom
-    for (var i = 0; i < lows.length - 1; i++) {
-      for (var j = i + 1; j < lows.length; j++) {
-        if (Math.abs(lows[i].price - lows[j].price) / lows[i].price < 0.045 && (lows[j].i - lows[i].i) > 4) {
-          results.push({
-            i: lows[j].i,
-            name: 'Double Bottom',
-            bias: 'bull',
-            info: 'Zwei Tiefs auf ähnlichem Niveau (' + lows[i].price.toFixed(2) + ').',
-            conf: 68
-          });
-        }
-      }
-    }
-    return results.slice(-2); // nur die letzten
-  }
-
-  function candlePatterns(container, bars, whenFn, unit, redraw) {
-    var CP = window.App.CandlePatterns, box = container.querySelector('#candle-patterns'), sh = showOpts();
-    var found = CP && sh.cdl ? CP.detect(bars) : [];
-    var st = CP && CP.structures ? CP.structures(bars) : { flags: [], obs: [], fvgs: [] };
-    var markers = found.map(function (p) { return { index: p.i, type: p.bias }; });
-    var zones = [], segments = [], items = [];
-    found.forEach(function (p) { items.push({ i: p.i, name: p.name, bias: p.bias, info: p.info, when: whenFn(bars[p.i]) }); });
+    var markers = [], zones = [], segments = [], items = [];
+    var add = function (it) { it.stat = stats[it.key || it.name] || null; items.push(it); };
     var last = bars.length - 1;
-    if (sh.flag) st.flags.slice(-3).forEach(function (f) {
+
+    if (sh.cdl) cdlAll.forEach(function (p) {
+      if (!inView(p.i)) return;
+      markers.push({ index: V(p.i), type: p.bias });
+      add({ i: V(p.i), name: p.name, bias: p.bias, info: p.info, when: whenAt(p.i) });
+    });
+    if (sh.flag) st.flags.filter(function (f) { return (f.breakout != null ? f.breakout : f.to) >= off; }).slice(-3).forEach(function (f) {
       var col = f.bias === 'bull' ? 'rgba(34,197,94,.9)' : 'rgba(244,63,94,.9)';
-      var xEnd = f.breakout != null ? f.breakout : last;
-      segments.push({ x1: f.from, y1: f.upper.a + f.upper.b * f.from, x2: xEnd, y2: f.upper.a + f.upper.b * xEnd, color: col, width: 1.6 });
-      segments.push({ x1: f.from, y1: f.lower.a + f.lower.b * f.from, x2: xEnd, y2: f.lower.a + f.lower.b * xEnd, color: col, width: 1.6 });
-      var pl = f.bias === 'bull' ? bars[f.pole[0]].l : bars[f.pole[0]].h, ph = f.bias === 'bull' ? bars[f.pole[1]].h : bars[f.pole[1]].l;
-      segments.push({ x1: f.pole[0], y1: pl, x2: f.pole[1], y2: ph, color: col, dash: true, width: 1.2 });
-      if (f.breakout != null) markers.push({ index: f.breakout, type: f.bias });
-      items.push({ i: f.breakout != null ? f.breakout : last, name: f.name + (f.breakout != null ? ' – Ausbruch' : ' – läuft noch'), bias: f.bias, info: f.info,
-        when: f.breakout != null ? whenFn(bars[f.breakout]) : 'seit ' + whenFn(bars[f.from]) });
+      var xEnd = f.breakout != null ? f.breakout : SB.length - 1;
+      segments.push({ x1: V(f.from), y1: f.upper.a + f.upper.b * f.from, x2: V(xEnd), y2: f.upper.a + f.upper.b * xEnd, color: col, width: 1.6 });
+      segments.push({ x1: V(f.from), y1: f.lower.a + f.lower.b * f.from, x2: V(xEnd), y2: f.lower.a + f.lower.b * xEnd, color: col, width: 1.6 });
+      var pl = f.bias === 'bull' ? SB[f.pole[0]].l : SB[f.pole[0]].h, ph = f.bias === 'bull' ? SB[f.pole[1]].h : SB[f.pole[1]].l;
+      segments.push({ x1: V(f.pole[0]), y1: pl, x2: V(f.pole[1]), y2: ph, color: col, dash: true, width: 1.2 });
+      if (f.breakout != null && inView(f.breakout)) markers.push({ index: V(f.breakout), type: f.bias });
+      add({ i: V(f.breakout != null ? f.breakout : SB.length - 1), key: f.name + ' – Ausbruch', name: f.name + (f.breakout != null ? ' – Ausbruch' : ' – läuft noch'), bias: f.bias, info: f.info,
+        when: f.breakout != null ? whenAt(f.breakout) : 'seit ' + whenAt(f.from) });
     });
     if (sh.ob) {
       var live = st.obs.filter(function (o) { return o.end == null; });
       ['bull', 'bear'].forEach(function (bias) {
         live.filter(function (o) { return o.bias === bias; }).slice(-3).forEach(function (o) {
           var bull = bias === 'bull';
-          zones.push({ from: o.i, to: null, top: o.top, bottom: o.bottom, label: 'OB', fill: bull ? 'rgba(59,130,246,.18)' : 'rgba(244,63,94,.14)', stroke: bull ? 'rgba(59,130,246,.75)' : 'rgba(244,63,94,.7)' });
-          items.push({ i: o.retest != null ? o.retest : o.i, name: o.name + (o.retest != null ? ' – Retest' : ''), bias: bias, info: o.info,
-            when: whenFn(bars[o.i]) + (o.retest != null ? ', Retest ' + whenFn(bars[o.retest]) : '') + ' · Zone ' + window.App.Format.number(o.bottom, 2) + '–' + window.App.Format.number(o.top, 2) });
+          zones.push({ from: Math.max(-0.5, V(o.i)), to: null, top: o.top, bottom: o.bottom, label: 'OB', fill: bull ? 'rgba(59,130,246,.18)' : 'rgba(244,63,94,.14)', stroke: bull ? 'rgba(59,130,246,.75)' : 'rgba(244,63,94,.7)' });
+          add({ i: Math.max(0, V(o.retest != null ? o.retest : o.i)), key: 'Retest ' + o.name, name: o.name + (o.retest != null ? ' – Retest' : ''), bias: bias, info: o.info,
+            when: whenAt(o.i) + (o.retest != null ? ', Retest ' + whenAt(o.retest) : '') + ' · Zone ' + F.number(o.bottom, 2) + '–' + F.number(o.top, 2) });
         });
       });
     }
     if (sh.fvg) st.fvgs.filter(function (f) { return f.end == null; }).slice(-4).forEach(function (f) {
       var bull = f.bias === 'bull';
-      zones.push({ from: f.i, to: null, top: f.top, bottom: f.bottom, label: 'FVG', fill: bull ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)', stroke: bull ? 'rgba(16,185,129,.55)' : 'rgba(245,158,11,.6)' });
-      items.push({ i: f.i, name: f.name, bias: f.bias, info: f.info, when: whenFn(bars[f.i]) + ' · ' + window.App.Format.number(f.bottom, 2) + '–' + window.App.Format.number(f.top, 2) });
+      zones.push({ from: Math.max(-0.5, V(f.i)), to: null, top: f.top, bottom: f.bottom, label: 'FVG', fill: bull ? 'rgba(16,185,129,.12)' : 'rgba(245,158,11,.12)', stroke: bull ? 'rgba(16,185,129,.55)' : 'rgba(245,158,11,.6)' });
+      add({ i: Math.max(0, V(f.i)), name: f.name, bias: f.bias, info: f.info, when: whenAt(f.i) + ' · ' + F.number(f.bottom, 2) + '–' + F.number(f.top, 2) });
     });
-    // Support / Resistance horizontale Linien
-    if (sh.sup && bars.length >= 5) {
-      var lows = bars.map(function (b) { return b.l || b.low || b.c; });
-      var highs = bars.map(function (b) { return b.h || b.high || b.c; });
-      var minL = Math.min.apply(null, lows);
-      var maxH = Math.max.apply(null, highs);
-      // Support (tiefstes Tief)
-      segments.push({ x1: 0, y1: minL, x2: bars.length - 1, y2: minL, color: 'rgba(16,185,129,.7)', width: 1.4, dash: true });
-      // Resistance (höchstes Hoch)
-      segments.push({ x1: 0, y1: maxH, x2: bars.length - 1, y2: maxH, color: 'rgba(244,63,94,.7)', width: 1.4, dash: true });
-      items.push({ i: bars.length - 1, name: 'Support / Resistance', bias: 'neutral', info: 'Grün = Unterstützung (' + window.App.Format.number(minL, 2) + '), Rot = Widerstand (' + window.App.Format.number(maxH, 2) + ')', when: 'im Zeitraum' });
-    }
-
-
-    // Pivot-basierte Muster hinzufügen
-    if (bars.length >= 15) {
-      var pivots = getPivots(bars, 4, 4);
-      var hs = detectHeadShoulders(bars, pivots);
-      if (hs) {
-        hs.when = whenFn(bars[hs.i]);
-        items.push(hs);
-      }
-      var dtb = detectDoubleTopBottom(bars, pivots);
-      dtb.forEach(function (p) {
-        p.when = whenFn(bars[p.i]);
-        items.push(p);
+    // Doppeltop/-boden, Schulter-Kopf-Schulter: Umriss gestrichelt, Nackenlinie durchgezogen
+    if (sh.pivot) pivAll.filter(function (p) { return p.points[p.points.length - 1][0] >= off; }).slice(-2).forEach(function (p) {
+      var col = p.bias === 'bull' ? 'rgba(34,197,94,.85)' : 'rgba(244,63,94,.85)';
+      for (var k = 1; k < p.points.length; k++) segments.push({ x1: V(p.points[k - 1][0]), y1: p.points[k - 1][1], x2: V(p.points[k][0]), y2: p.points[k][1], color: col, dash: true, width: 1.1 });
+      segments.push({ x1: V(p.neck.x1), y1: p.neck.y1, x2: V(p.neck.x2), y2: p.neck.y2, color: col, width: 1.8 });
+      if (p.confirmed && inView(p.i)) markers.push({ index: V(p.i), type: p.bias });
+      add({ i: Math.max(0, V(p.i)), key: p.name, name: p.name + (p.confirmed ? ' – bestätigt' : ' – in Bildung'), bias: p.bias, info: p.info,
+        when: (p.confirmed ? 'Bruch der Nackenlinie ' : 'letzter Punkt ') + whenAt(p.i) + ' · Nackenlinie ' + F.number(p.neck.y2, 2) });
+    });
+    // Unterstützungen / Widerstände: mehrfach berührte Wendepunkte
+    if (sh.sup && CP.levels) {
+      var lv = CP.levels(SB), px = SB[SB.length - 1].c;
+      [['support', 'Unterstützung', 'rgba(16,185,129,.75)'], ['resistance', 'Widerstand', 'rgba(244,63,94,.75)']].forEach(function (x) {
+        lv[x[0]].forEach(function (l) {
+          segments.push({ x1: Math.max(0, V(l.first)), y1: l.price, x2: last, y2: l.price, color: x[2], dash: true, width: 1.3 });
+          items.push({ i: last, name: x[1] + ' ' + F.number(l.price, 2), bias: 'neutral', level: true,
+            info: l.touches + '× als Wendepunkt berührt, zuletzt ' + whenAt(l.lastTouch) + '. Abstand zum Kurs ' + (l.price >= px ? '+' : '') + F.number((l.price / px - 1) * 100, 1) + ' %.',
+            when: x[0] === 'support' ? 'unter dem Kurs' : 'über dem Kurs' });
+        });
       });
     }
 
-    // Confidence-Score berechnen und filtern
-    items.forEach(function (p) {
-      var score = 55; // Basis
-      var b = bars[p.i];
-      if (b) {
-        var body = Math.abs((b.c || b.close) - (b.o || b.open));
-        var range = (b.h || b.high) - (b.l || b.low);
-        if (range > 0 && body / range > 0.6) score += 15; // starke Kerze
-        if (b.v && b.v > 0) score += 10; // Volumen vorhanden
-      }
-      if (p.bias === 'bull' || p.bias === 'bear') score += 10;
-      p.conf = Math.min(95, Math.max(30, score));
+    // Filter nach echter Trefferquote (nur Muster mit mind. 5 abgeschlossenen Fällen)
+    var shown = items.filter(function (p) {
+      if (!minConf || p.level) return true;
+      return p.stat && p.stat.n >= 5 && p.stat.hit >= minConf;
     });
-    items = items.filter(function (p) { return (p.conf || 0) >= minConf; });
 
     if (box) {
-      var recent = items.sort(function (x, y) { return (y.conf || 0) - (x.conf || 0); }).slice(0, 8);
+      var recent = shown.filter(function (p) { return !p.level; }).sort(function (x, y) { return y.i - x.i; }).slice(0, 8)
+        .concat(shown.filter(function (p) { return p.level; }));
       var chip = function (k, label) { return '<button type="button" class="chip-btn' + (sh[k] ? ' active' : '') + '" data-cshow="' + k + '">' + label + '</button>'; };
       var confChip = function (v, label) { return '<button type="button" class="chip-btn' + (minConf === v ? ' active' : '') + '" data-minconf="' + v + '">' + label + '</button>'; };
-      box.innerHTML = '<div class="cp-head">Muster &amp; Formationen <span>(' + items.length + ' im Zeitraum)</span></div>' +
-        '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + chip('sup', 'Support') + chip('pivot', 'Pivots') + '</div>' +
-        '<div class="mom-chips" style="margin-bottom:8px; font-size:0.75rem;">Mindest-Confidence: ' + confChip(30, '30%') + confChip(50, '50%') + confChip(70, '70%') + '</div>' +
+      var statHtml = function (p) {
+        if (p.level || p.bias === 'neutral') return '';
+        var s = p.stat;
+        if (!s || s.n < 5) return '<div class="cp-stat">Trefferquote: zu selten für eine Aussage' + (s ? ' (' + s.n + '× im Zeitraum)' : '') + '</div>';
+        var col = s.hit >= 60 ? 'var(--bullish)' : s.hit < 45 ? 'var(--bearish)' : '#f59e0b';
+        return '<div class="cp-stat">Trefferquote bei dieser Aktie: <b style="color:' + col + ';">' + Math.round(s.hit) + ' %</b> (' + s.hits + ' von ' + s.n + ') · Ø ' + (s.avg >= 0 ? '+' : '') + F.number(s.avg, 1) + ' % in Musterrichtung nach ' + HL + '</div>';
+      };
+      box.innerHTML = '<div class="cp-head">Muster &amp; Formationen <span>(' + shown.length + ' im Zeitraum)</span></div>' +
+        '<div class="mom-chips" style="margin-bottom:6px;">' + chip('cdl', 'Kerzen') + chip('ob', 'Order Blocks') + chip('flag', 'Flaggen') + chip('fvg', 'Fair Value Gaps') + chip('pivot', 'Doppel & SKS') + chip('sup', 'Unterst./Widerst.') + '</div>' +
+        '<div class="mom-chips" style="margin-bottom:8px;font-size:.75rem;align-items:center;">Trefferquote: ' + confChip(0, 'alle') + confChip(55, '≥ 55 %') + confChip(65, '≥ 65 %') + '</div>' +
         (recent.length ? recent.map(function (p) {
           var col = p.bias === 'bull' ? 'var(--bullish)' : p.bias === 'bear' ? 'var(--bearish)' : '#f59e0b';
-          var confCol = (p.conf || 0) >= 70 ? 'var(--bullish)' : (p.conf || 0) >= 50 ? '#f59e0b' : 'var(--text-dim)';
-          return '<div class="cp-row"><span class="cp-dot" style="background:' + col + ';"></span><div><b>' + p.name + '</b> <span style="color:' + confCol + '; font-weight:600;">' + (p.conf || 0) + '%</span>' +
-            '<span class="cp-when"> · ' + p.when + (p.i >= bars.length - 2 ? ' · <b style="color:' + col + ';">aktuell</b>' : '') + '</span>' +
-            '<div class="cp-info">' + p.info + '</div></div></div>';
-        }).join('') : '<div class="cp-info" style="padding:4px 0;">Keine Muster in diesem Zeitraum.</div>') +
-        '<div class="cp-info" style="margin-top:6px;">▲ grün = bullisch, ▼ rot = bärisch, ● = Unentschlossenheit. Blaue Box = Order Block (noch gültig), Linien = Flaggen-Kanal, gestrichelt = Fahnenstange. Muster sind Hinweise, keine Garantie – am besten mit Trend und Volumen zusammen lesen.' +
+          return '<div class="cp-row"><span class="cp-dot" style="background:' + col + ';"></span><div><b>' + p.name + '</b>' +
+            '<span class="cp-when"> · ' + p.when + (!p.level && p.i >= bars.length - 2 ? ' · <b style="color:' + col + ';">aktuell</b>' : '') + '</span>' +
+            statHtml(p) + '<div class="cp-info">' + p.info + '</div></div></div>';
+        }).join('') : '<div class="cp-info" style="padding:4px 0;">Keine Muster' + (minConf ? ' mit dieser Trefferquote' : '') + ' in diesem Zeitraum.</div>') +
+        '<div class="cp-info" style="margin-top:6px;">Trefferquote = wie oft der Kurs bei <b>dieser Aktie</b> nach dem Muster ' + HL + ' später in die erwartete Richtung stand (im geladenen Zeitraum). ▲ grün = bullisch, ▼ rot = bärisch. Blaue Box = Order Block, Linien = Flaggen-Kanal bzw. Nackenlinie, gestrichelt waagrecht = Unterstützung/Widerstand. Vergangenheit ist keine Garantie.' +
         (unit ? ' Push bei neuen Mustern: Markt › Letzte 5 Min. › Einstellungen.' : '') + '</div>';
       box.querySelectorAll('[data-cshow]').forEach(function (b) {
         b.onclick = function () {
@@ -579,8 +508,8 @@ window.App.StockChart = (function () {
       });
       box.querySelectorAll('[data-minconf]').forEach(function (b) {
         b.onclick = function () {
-          minConf = parseInt(b.getAttribute('data-minconf'), 10) || 50;
-          try { localStorage.setItem('chart_min_conf_v1', minConf); } catch (e) {}
+          minConf = parseInt(b.getAttribute('data-minconf'), 10) || 0;
+          try { localStorage.setItem('chart_min_hit_v1', minConf); } catch (e) {}
           if (redraw) redraw();
         };
       });
@@ -622,6 +551,21 @@ window.App.StockChart = (function () {
     if (score >= 4 && (sig[0].ok || sig[1].ok)) state = 'base';
     else if (score <= 2 && (sinceLow <= 10 || perf1m <= -0.10)) state = 'knife';
     return { state: state, score: score, dd: dd, signals: sig };
+  }
+
+  /** Boden-Check als Inhalt (ohne eigene Karte) für die Karte „Technisches Bild“ */
+  function bottomPanelHtml(b) {
+    var note = '<div class="chart-note">Feste Regeln auf Basis vergangener Kurse, keine Anlageberatung. Ein Boden ist erst im Nachhinein sicher erkennbar.</div>';
+    if (!b) return '<p style="font-size:.78rem;color:var(--text-muted);">Zu wenige Kursdaten.</p>' + note;
+    if (!b.state) return '<p style="font-size:.78rem;color:var(--text-muted);">Kurs liegt nur ' + Math.abs(b.dd * 100).toFixed(0) + ' % unter dem 52W-Hoch – kein nennenswerter Rückgang, der Check ist nicht relevant.</p>' + note;
+    var V = { base: ['Bodenbildung möglich', 'badge-bullish'], knife: ['Fallendes Messer', 'badge-bearish'], wait: ['Unklar – abwarten', 'badge-neutral'] }[b.state];
+    var rows = b.signals.map(function (s) {
+      return '<div class="chart-signal-row"><span class="chart-dot" style="background:' + (s.ok ? 'var(--bullish)' : 'var(--text-dim)') + ';"></span>' +
+        '<div class="chart-signal-text"><div class="chart-signal-value">' + (s.ok ? '✓ ' : '✗ ') + s.text + '</div></div></div>';
+    }).join('');
+    return '<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px;"><span class="badge-pill ' + V[1] + '">' + V[0] + '</span>' +
+      '<span style="font-size:.72rem;color:var(--text-dim);">' + b.score + ' von 6 Stabilisierungs-Signalen · ' + Math.abs(b.dd * 100).toFixed(0) + ' % unter dem 52W-Hoch</span></div>' +
+      '<div class="chart-signal-list">' + rows + '</div>' + note;
   }
 
   function bottomCardHtml(b) {
@@ -783,18 +727,34 @@ window.App.StockChart = (function () {
         '</div>' +
       '</div>' +
 
-      '<div class="card">' +
-        '<div class="card-header-dotted"><span class="card-title">Technisches Bild</span>' +
-          '<span class="badge-pill ' + overallCls + '">' + overall + '</span></div>' +
-        '<div class="chart-signal-list">' + signalRows + '</div>' +
-        '<div class="chart-note">' + bulls + ' von ' + rated + ' Signalen positiv. Reine Auswertung vergangener Kurse, keine Anlageberatung.</div>' +
-      '</div>' +
+      // Technisches Bild, Auffälligkeiten und Boden-Check in einer Karte (weniger scrollen)
+      (function () {
+        var bc = bottomCheck(closes);
+        var bcBadge = !bc || !bc.state ? '' : { base: 'Bodenbildung möglich', knife: 'Fallendes Messer', wait: 'Unklar' }[bc.state];
+        return '<div class="card" id="tech-combined">' +
+          '<div class="card-header-dotted"><span class="card-title">Technisches Bild</span>' +
+            '<span class="badge-pill ' + overallCls + '">' + overall + '</span></div>' +
+          '<div class="pill-group" id="tech-tabs" style="margin:6px 0 10px;">' +
+            '<button class="pill-btn active" data-tech="sig">Signale</button>' +
+            '<button class="pill-btn" data-tech="auff">Auffälligkeiten</button>' +
+            '<button class="pill-btn" data-tech="bottom">Boden-Check' + (bcBadge ? ' · ' + bcBadge : '') + '</button>' +
+          '</div>' +
+          '<div class="tech-panel" data-tech-panel="sig">' +
+            '<div class="chart-signal-list">' + signalRows + '</div>' +
+            '<div class="chart-note">' + bulls + ' von ' + rated + ' Signalen positiv. Reine Auswertung vergangener Kurse, keine Anlageberatung.</div>' +
+          '</div>' +
+          '<div class="tech-panel" data-tech-panel="auff" style="display:none;">' +
+            '<div class="auff-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">' +
+              '<div class="auff-col auff-col-plus"><div class="auff-col-head">Auffällig günstig / stark</div>' + auffColHtml(auff.plus, 'Keine Auffälligkeit nach diesen Kriterien.') + '</div>' +
+              '<div class="auff-col auff-col-minus"><div class="auff-col-head">Auffällig teuer / schwach</div>' + auffColHtml(auff.minus, 'Keine Auffälligkeit nach diesen Kriterien.') + '</div>' +
+            '</div>' +
+            '<div class="chart-note">Feste Regeln, keine Bewertung und keine Anlageberatung.</div>' +
+          '</div>' +
+          '<div class="tech-panel" data-tech-panel="bottom" style="display:none;">' + bottomPanelHtml(bc) + '</div>' +
+        '</div>';
+      })() +
 
-      
       '<div id="forecast-slot"></div>' +
-      '<div class="card">' +
-        
-      '</div>' +
 
       '<div class="card">' +
         '<div class="card-header-dotted"><span class="card-title">Kurs &amp; Trendlinien</span><span class="period-tag">' + pLabel + '</span></div>' +
@@ -898,6 +858,13 @@ window.App.StockChart = (function () {
       '</div>';
 
     container.innerHTML = html;
+    container.querySelectorAll('#tech-tabs .pill-btn').forEach(function (b) {
+      b.onclick = function () {
+        var k = b.getAttribute('data-tech');
+        container.querySelectorAll('#tech-tabs .pill-btn').forEach(function (x) { x.classList.toggle('active', x === b); });
+        container.querySelectorAll('[data-tech-panel]').forEach(function (p) { p.style.display = p.getAttribute('data-tech-panel') === k ? '' : 'none'; });
+      };
+    });
 
     // Indikatoren in eine Karte zusammenfassen (Kerzenkarte bleibt separat)
     (function combineIndicators() {
@@ -917,7 +884,7 @@ window.App.StockChart = (function () {
       var wrapper = document.createElement('div');
       wrapper.className = 'card';
       wrapper.id = 'indicator-combined';
-      wrapper.innerHTML = '<div class="card-header-dotted" id="ind-header" style="cursor:pointer;display:flex;justify-content:space-between;align-items:center;"><span class="card-title">Indikatoren</span><span id="ind-chevron">▾</span></div>' +
+      wrapper.innerHTML = '<div class="card-header-dotted" id="ind-header"><span class="card-title">Indikatoren</span></div>' +
         '<div class="pill-group" id="ind-switch" style="margin:10px 0 6px;">' +
           '<button class="pill-btn active" data-ind="price">Kurs</button>' +
           '<button class="pill-btn" data-ind="ema">EMA</button>' +
@@ -960,6 +927,8 @@ window.App.StockChart = (function () {
           wrapper.querySelectorAll('.ind-panel').forEach(function (p) { p.style.display = 'none'; });
           var target = wrapper.querySelector('#ind-' + which);
           if (target) target.style.display = '';
+          // Diagramme, die unsichtbar gezeichnet wurden, jetzt in richtiger Breite neu zeichnen
+          setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
         };
       });
     })();
@@ -1403,7 +1372,8 @@ window.App.StockChart = (function () {
       { title: 'Chart-Score', id: 'chart.score', desc: 'Gesamtbewertung des Chartbilds (0–100)' },
       { title: 'Marktzyklus-Phase', id: 'chart.cycle', desc: 'In welcher Phase des Zyklus steht die Aktie?' },
       { title: 'Muster & Chart Tools', id: 'chart.patterns', desc: 'Chartmuster, Kerzenmuster und Zeichenwerkzeuge' },
-      { title: 'Technisches Bild', id: 'chart.tech', desc: 'Kurs gegenüber Linien, RSI, MACD, Momentum' },
+      { title: 'Technisches Bild', id: 'chart.tech', desc: 'Signale, Auffälligkeiten und Boden-Check' },
+      { title: 'Indikatoren', id: 'chart.ind', desc: 'Kurs & Trendlinien, EMA, RSI, MACD – zoombar' },
       { title: 'Szenario-Chart', id: 'chart.scenario', desc: 'Mögliche Kurswege bis zu den Analystenzielen' },
       { title: 'Trend, Volumen & Signale', id: 'chart.signals', desc: 'ADX, ATR, OBV, Bollinger, Divergenzen, Unterstützungen' },
       { title: 'RSI (14)', id: 'chart.rsi', desc: 'Überkauft oder überverkauft?' },
@@ -1428,10 +1398,11 @@ window.App.StockChart = (function () {
     var m = macd(c), ml = lastValid(m.line), msg = lastValid(m.signal);
     if (ml != null && msg != null) out.macd = 'MACD ' + (ml >= msg ? 'über' : 'unter') + ' der Signallinie · ' + (ml >= msg ? 'Aufwärtsimpuls' : 'Abwärtsimpuls');
     var hi = Math.max.apply(null, c.slice(-252)), lo = Math.min.apply(null, c.slice(-252));
+    if (out.price || out.rsi) out.ind = [out.price, out.rsi ? out.rsi.split(' · ')[0] : null].filter(Boolean).join(' · ');
     out.candles = '52 Wochen: ' + pct((px / hi - 1) * 100) + ' unter Hoch, ' + pct((px / lo - 1) * 100) + ' über Tief';
     return out;
   }
-  var SUM_KEY = { 'chart.price': 'price', 'chart.ema': 'ema', 'chart.rsi': 'rsi', 'chart.macd': 'macd', 'chart.candles': 'candles' };
+  var SUM_KEY = { 'chart.price': 'price', 'chart.ema': 'ema', 'chart.rsi': 'rsi', 'chart.macd': 'macd', 'chart.candles': 'candles', 'chart.ind': 'ind' };
   function fold(root, stock) {
     if (!window.App.UI || !window.App.UI.foldCards) return;
     if (stock) lastStock = stock;
