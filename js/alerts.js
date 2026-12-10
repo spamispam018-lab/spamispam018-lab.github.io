@@ -278,7 +278,7 @@ window.App.Alerts = (function () {
               (lp ? 'Geprüft um ' + new Date(lp).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) +
                 ' · nächste Prüfung in ' + (nextIn <= 1 ? '≈1 Min.' : nextIn + ' Min.') : 'Noch nicht live geprüft')) +
             (denied ? '<br>Benachrichtigungen sind im Browser blockiert.' : '') +
-            '<br>Bei geschlossener App: Push über den Alarm-Worker (Markt › Letzte 5 Min. › Einstellungen).' +
+            '<br>Bei geschlossener App: Push über den Alarm-Worker (Markt › Erste Kerze › Einstellungen).' +
           '</div>' +
           '<div style="display: flex; gap: 6px; flex-shrink: 0;">' +
             (canAsk ? '<button class="chip-btn" id="al-notify-btn" style="height: 34px; white-space: nowrap;">🔔 Erlauben</button>' : '') +

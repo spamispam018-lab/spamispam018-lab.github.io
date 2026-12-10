@@ -22,7 +22,7 @@ window.App.UI = (function () {
         { id: 'market', label: 'Übersicht', route: '/market' },
         { id: 'macro', label: 'Makro', route: '/macro' },
         { id: 'catalysts', label: 'Treiber', route: '/catalysts' },
-        { id: 'rising', label: 'Letzte 5 Min.', route: '/rising' }
+        { id: 'rising', label: 'Erste Kerze', route: '/rising' }
       ]
     },
     entdecken: {

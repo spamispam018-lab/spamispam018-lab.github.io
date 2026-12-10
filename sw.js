@@ -10,7 +10,7 @@
  */
 'use strict';
 
-var CACHE_NAME = 'aktien-app-v33';
+var CACHE_NAME = 'aktien-app-v34';
 var NETWORK_TIMEOUT_MS = 4000;   // danach Cache verwenden (schwaches Netz)
 
 var APP_SHELL = [
@@ -112,7 +112,7 @@ self.addEventListener('push', function (event) {
       .then(function (r) { return r ? r.text() : 'https://aktien-alarme.spamispam018.workers.dev'; })
       .then(function (base) { return fetch(base.replace(/\/+$/, '') + '/msg', { cache: 'no-store' }); })
       .then(function (r) { return r.json(); })
-      .catch(function () { return { title: '📈 5-Minuten-Alarm', body: 'Eine Aktie bewegt sich gerade stark – öffne die App.', url: './#/rising' }; });
+      .catch(function () { return { title: '🕯️ Aktien-Alarm', body: 'Neues Setup oder starke Bewegung – öffne die App.', url: './#/rising' }; });
   event.waitUntil(getMsg.then(function (data) {
     return self.registration.showNotification(data.title || 'Aktien-App', {
       body: data.body || '',

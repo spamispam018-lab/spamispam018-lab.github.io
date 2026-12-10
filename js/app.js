@@ -667,7 +667,7 @@
     App.Router.init();
 
     if (App.UI.maybeOnboard) setTimeout(App.UI.maybeOnboard, 600);
-    if (App.Momentum && App.Momentum.startAuto) App.Momentum.startAuto();   // „Steigt jetzt“: alle 5 Min. Kurse laden
+    if (App.Momentum && App.Momentum.startAuto) App.Momentum.startAuto();   // Erste Kerze: Watchlist abgleichen, Erinnerung vor Börsenschluss
     if (App.Alerts) App.Alerts.startPolling();
     if (App.Transactions) App.Transactions.migrateOldPortfolio();
     if (App.Screener && App.Screener.checkScreenerAlerts) App.Screener.checkScreenerAlerts();

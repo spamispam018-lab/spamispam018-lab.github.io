@@ -1,10 +1,12 @@
 /**
- * workers/alarm-worker.js – eigener Cloudflare-Worker NUR für die 5-Minuten-Alarme.
+ * workers/alarm-worker.js – eigener Cloudflare-Worker für die Aktien-Alarme der App (Seite „Markt › Erste Kerze“).
  * Der Kurs-Proxy (yahoo-proxy) bleibt dadurch unverändert.
  *
- * Was er tut: Während der Handelszeiten prüft er alle 5 Minuten alle Aktien mit derselben Regel wie
- * die App-Seite „Markt › Letzte 5 Min.“ (steigend und fallend) und schickt eine Push-Nachricht an die
- * installierte App – auch wenn sie geschlossen ist.
+ * Was er tut (alle 5 Minuten während der Handelszeiten, auch wenn die App geschlossen ist):
+ *   - Strategie „Erste Kerze“: Ausbruch über das Hoch der ersten 5-Min.-Kerze mit Lücke (FVG) →
+ *     Push mit Kauf-Limit, Stop und Ziel (Regel siehe fcrSetup unten und scripts/fcr_backtest.py)
+ *   - starke Bewegung in der letzten Stunde, Kursalarme, Stop deiner Positionen, Erinnerung vor Börsenschluss,
+ *     Kerzenmuster für Watchlist und Positionen
  *
  * ── Einrichtung (einmalig, ca. 5 Minuten) ─────────────────────────────────────────────────────────────
  *  1. Cloudflare › Workers & Pages › Create › Worker, Name z. B. „aktien-alarme“ › Deploy.
@@ -13,17 +15,17 @@
  *     Im Worker › Settings › Bindings › Add › KV namespace: Variablenname ALARM, Namespace „aktien-alarme“.
  *  3. Im Worker › Settings › Triggers › Cron Triggers › Add: den Ausdruck aus CRON (unten) eintragen.
  *  4. Optional, empfohlen: Settings › Variables and Secrets › APP_PASSWORD (gleiches Passwort wie in der App).
- *  5. In der App: Markt › Letzte 5 Min. › Einstellungen › „Push bei geschlossener App“ einschalten.
+ *  5. In der App: Markt › Erste Kerze › Einstellungen › „Push bei geschlossener App“ einschalten.
  * Die Push-Schlüssel erzeugt der Worker selbst beim ersten Aufruf (liegen im KV, nie im Repo).
  *
  * ── Endpunkte ─────────────────────────────────────────────────────────────────────────────────────────
- *   GET  /latest      letzte Prüfung (steigend + fallend), heute gemeldet, Einstellungen, Geräte
+ *   GET  /latest      letzte Prüfung (Setups Erste Kerze, letzte Stunde), heute gemeldet, Einstellungen, Geräte
  *   GET  /msg         Text der letzten Push-Nachricht (holt die App beim Empfang)
  *   GET  /key         öffentlicher Push-Schlüssel
  *   POST /subscribe   { subscription, tickers?, cfg? }   – Gerät anmelden (+ Tickerliste/Einstellungen)
  *   POST /unsubscribe { endpoint }
  *   POST /tickers     { tickers: [{t,n,e}] }             – Tickerliste aus der App
- *   POST /cfg         { enabled, minRise, notifyDown }
+ *   POST /cfg         { enabled, win, rr, notifyDown, Filter … }
  *   POST /watch       { list: [tickers] }                – Watchlist (Kerzenmuster-Push)
  *   POST /alerts      { list: [{id, t, target, dir}] }   – Kursalarme der App (Zielkurs in EUR), Push beim Erreichen
  *   POST /positions   { list: [{t, entry, stop, sold}] }  – heute gekaufte Aktien (Stop-Alarm, Schluss-Erinnerung)
@@ -44,8 +46,7 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Content-Type, X-App-Key'
 };
 const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/122.0.0.0 Safari/537.36';
-const DEFAULT_CFG = { enabled: true, minRise: 1.0, notifyDown: true, maxPerDay: 5, gapMin: 30, usPre: true, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0, minMl: 0 };
-const MODEL_URL = 'https://spamispam018-lab.github.io/data/signal_model.json';
+const DEFAULT_CFG = { enabled: true, notifyDown: true, usPre: true, win: 90, rr: 3, fMarket: 'mark', fVol: 'mark', fTrend: 'mark', hourMin: 5, hourPush: true, patIntra: true, patDaily: true, fRS: 'mark', fEarn: 'mark', minQ: 0 };
 const FMODES = ['off', 'mark', 'filter'];
 let REQ = 0;                       // Abfragen in diesem Lauf (Gratis-Tarif: höchstens 50)
 const BATCH = 20, PARALLEL = 6, MAX_DEVICES = 10;
@@ -103,8 +104,8 @@ function markets(d) {
   const be = tzNow('Europe/Berlin', d), ny = tzNow('America/New_York', d);
   const wk = (p) => p.wd !== 'Sat' && p.wd !== 'Sun';
   return {
-    eu: wk(be) && be.hm >= 9 * 60 + 15 && be.hm <= 17 * 60 + 35,
-    us: wk(ny) && ny.hm >= 9 * 60 + 45 && ny.hm <= 16 * 60,
+    eu: wk(be) && be.hm >= 9 * 60 + 5 && be.hm <= 17 * 60 + 35,
+    us: wk(ny) && ny.hm >= 9 * 60 + 35 && ny.hm <= 16 * 60,
     // US vorbörslich: 4:15–9:30 New York = 10:15–15:30 deutscher Zeit (Handel z. B. bei Trade Republic möglich)
     usPre: wk(ny) && ny.hm >= 4 * 60 + 15 && ny.hm < 9 * 60 + 30,
     day: be.date, euStart: be.dayStart, usStart: ny.dayStart, beHm: be.hm, beWk: wk(be), nyHm: ny.hm, nyWk: wk(ny)
@@ -231,40 +232,6 @@ function moveOf(s, startSec) {
 }
 const r2 = (v) => Math.round(v * 100) / 100;
 
-function signal(t, s, cfg, startSec) {
-  if (!s || !s.c || !s.prev) return null;
-  const pts = [];
-  for (let i = 0; i < s.c.length; i++) {
-    const v = s.c[i];
-    if (v != null && v > 0 && s.ts[i] >= startSec) pts.push(v);
-  }
-  if (pts.length < 7) return null;
-  const n = pts.length, p = pts[n - 1];
-  const r15 = (p / pts[n - 4] - 1) * 100, r30 = (p / pts[n - 7] - 1) * 100, day = (p / s.prev - 1) * 100;
-  let sx = 0, sy = 0, sxy = 0, sxx = 0;
-  for (let i = 0; i < n; i++) { sx += i; sy += pts[i]; sxy += i * pts[i]; sxx += i * i; }
-  const den = n * sxx - sx * sx;
-  if (!den) return null;
-  const slope = (n * sxy - sx * sy) / den, icpt = (sy - slope * sx) / n, line = icpt + slope * (n - 1);
-  let ss = 0;
-  for (let i = 0; i < n; i++) { const e = pts[i] - (icpt + slope * i); ss += e * e; }
-  const sd = Math.sqrt(ss / Math.max(1, n - 2)), slopeH = slope / (sy / n) * 100 * 12;
-  const up = (r15 >= cfg.minRise || r30 >= cfg.minRise * 1.5) && slope > 0 && p >= line && day > 0;
-  const down = (r15 <= -cfg.minRise || r30 <= -cfg.minRise * 1.5) && slope < 0 && p <= line && day < 0;
-  if (!up && !down) return null;
-  const r2 = (x) => Math.round(x * 1000) / 1000;
-  if (up) {
-    const bo = p > line + 1.5 * sd;
-    // Stop-Vorschlag: knapp unter dem Tief der letzten 30 Minuten
-    const stop = Math.min.apply(null, pts.slice(Math.max(0, n - 7), n - 1)) * 0.998;
-    return { dir: 'up', t, px: r2(p), stop: r2(stop), stopPct: r2((stop / p - 1) * 100), r15: r2(r15), r30: r2(r30), day: r2(day), kind: bo ? 'Ausbruch über den Tageskanal' : 'Im steigenden Tageskanal',
-      score: r2(Math.max(r15, r30 / 1.5) + slopeH + (bo ? 0.5 : 0)) };
-  }
-  const bd = p < line - 1.5 * sd;
-  return { dir: 'down', t, px: r2(p), r15: r2(r15), r30: r2(r30), day: r2(day), kind: bd ? 'Durchbruch unter den Tageskanal' : 'Im fallenden Tageskanal',
-    score: r2(Math.max(-r15, -r30 / 1.5) - slopeH + (bd ? 0.5 : 0)) };
-}
-
 function lastPrice(s) {
   if (!s || !s.c) return null;
   for (let i = s.c.length - 1; i >= 0; i--) if (s.c[i] != null && s.c[i] > 0) return s.c[i];
@@ -316,32 +283,71 @@ async function prepTrend(kv, list, mk, maxBatches) {
   return st;
 }
 
-/** Volumen der letzten 15 Min. im Vergleich zur gleichen Uhrzeit der Vortage + VWAP des Tages */
-async function volInfo(t, prePost) {
-  const url = 'https://query1.finance.yahoo.com/v8/finance/chart/' + encodeURIComponent(t) + '?range=5d&interval=5m' + (prePost ? '&includePrePost=true' : '');
-  const j = JSON.parse(await fetchText(url, { 'Accept': 'application/json' }, 8000));
-  const r = j && j.chart && j.chart.result && j.chart.result[0];
-  if (!r || !r.timestamp) return null;
-  const off = (r.meta && r.meta.gmtoffset) || 0, q = (r.indicators && r.indicators.quote && r.indicators.quote[0]) || {};
-  const days = [];
-  let key = null, cur = null;
-  for (let i = 0; i < r.timestamp.length; i++) {
-    const v = q.volume && q.volume[i], c = q.close && q.close[i];
-    if (!(c > 0)) continue;
-    const lt = r.timestamp[i] + off, k = Math.floor(lt / 86400), mi = Math.floor((lt % 86400) / 60);
-    if (k !== key) { cur = { b: [] }; days.push(cur); key = k; }
-    cur.b.push({ mi, v: v || 0, c, h: (q.high && q.high[i]) || c, l: (q.low && q.low[i]) || c });
+// ---------------------------------------------------------------------------------------------------
+// Strategie „Erste Kerze“ (First Candle Range) – gleiche Regel wie scripts/fcr_backtest.py und die App
+//   1. Erste 5-Min.-Kerze nach Börsenstart: Hoch H.
+//   2. Ausbruch: eine spätere grüne Kerze schließt über H.
+//   3. Lücke (FVG): Tief der Kerze danach liegt über dem Hoch der Kerze davor.
+//   4. Kauf-Limit am oberen Rand der Lücke, Stop knapp darunter (mind. 0,2 %), Ziel = Einstieg + RR × Risiko.
+//   5. Limit gilt 60 Min.; läuft der Kurs vorher bis zum Ziel, ist der Trade verpasst. Sonst Verkauf zum Schluss.
+// ---------------------------------------------------------------------------------------------------
+const FCR = { minRisk: 0.2, maxRisk: 3, buf: 0.0005, validBars: 12, maxFetch: 12, perTicker: 5 };
+const OPEN_MIN = { eu: 9 * 60, us: 9 * 60 + 30 };
+/** Erste Kerze des Tages liegt genau am Börsenstart (Berlin 9:00 bzw. New York 9:30)? */
+function atOpen(ts, start, rg) { return Math.abs((ts - start) / 60 - OPEN_MIN[rg]) <= 1; }
+function curSym(t) { return region(t) === 'us' ? '$' : /\.(DE|F|PA|AS|MI|MC|BR|VI|LS|IR|HE)$/.test(t) ? '€' : ''; }
+function fcrSetup(cd, maxBar) {
+  const H = cd[0].h;
+  for (let i = 2; i < Math.min(cd.length, maxBar + 1); i++) {
+    const m = cd[i - 1];
+    if (!(m.c > m.o && m.c > H)) continue;
+    if (!(cd[i].l > cd[i - 2].h)) continue;
+    const entry = cd[i].l, stop = Math.min(cd[i - 2].h * (1 - FCR.buf), entry * (1 - FCR.minRisk / 100));
+    const risk = (entry - stop) / entry * 100;
+    if (risk > FCR.maxRisk) return { skip: true, i };
+    return { i, entry, stop, risk };
   }
-  if (days.length < 2) return null;
-  const today = days[days.length - 1].b;
-  if (today.length < 3) return null;
-  const m = today[today.length - 1].mi;
-  const now15 = today.slice(-3).reduce((a, x) => a + x.v, 0);
-  const prev = days.slice(0, -1).map((d) => d.b.filter((x) => x.mi > m - 15 && x.mi <= m).reduce((a, x) => a + x.v, 0)).filter((x) => x > 0);
-  const avg = prev.length ? prev.reduce((a, x) => a + x, 0) / prev.length : 0;
-  let pv = 0, vv = 0;
-  today.forEach((x) => { const tp = (x.h + x.l + x.c) / 3; pv += tp * x.v; vv += x.v; });
-  return { rvol: avg > 0 ? Math.round(now15 / avg * 10) / 10 : null, vwap: vv > 0 ? pv / vv : null };
+  return null;
+}
+/** Stand mit den Kerzen bis jetzt: set (Limit wartet), fill (gekauft), win, loss, miss (Ziel vor Kauf), exp (nicht ausgeführt), close */
+function fcrState(cd, s, rr, final) {
+  const entry = s.entry, stop = s.stop, target = rr > 0 ? entry + rr * (entry - stop) : null;
+  let fill = -1;
+  for (let j = s.i + 1; j < cd.length && j <= s.i + FCR.validBars; j++) {
+    if (target != null && cd[j].h >= target && cd[j].l > entry) return { st: 'miss' };
+    if (cd[j].l <= entry) { fill = j; break; }
+  }
+  if (fill < 0) return { st: final || cd.length - 1 >= s.i + FCR.validBars ? 'exp' : 'set' };
+  for (let j = fill; j < cd.length; j++) {
+    const po = j > fill ? cd[j].o : entry;
+    if (cd[j].l <= stop) return { st: 'loss', exit: Math.min(stop, po), fillTs: cd[fill].ts };
+    if (target != null && j > fill && cd[j].h >= target) return { st: 'win', exit: target, fillTs: cd[fill].ts };
+  }
+  return { st: final ? 'close' : 'fill', exit: cd[cd.length - 1].c, fillTs: cd[fill].ts };
+}
+/** Offene Setups mit den Schlusskursen weiterverfolgen (ohne Zusatzabfrage, daher nur ungefähr) */
+function fcrTrack(s, pts) {
+  const before = s.st;                                                 // Kurs nur im Speicher, gespeichert wird nur ein neuer Stand
+  if (s.st === 'set') {
+    const after = pts.filter((p) => p.ts > s.sb);
+    for (let k = 0; k < after.length && k < FCR.validBars; k++) {
+      const p = after[k];
+      if (s.target && p.c >= s.target) { s.st = 'miss'; break; }
+      if (p.c <= s.entry) { s.st = 'fill'; s.fillTs = p.ts; break; }
+    }
+    if (s.st === 'set' && after.length > FCR.validBars) s.st = 'exp';
+  }
+  if (s.st === 'fill') {
+    const after = pts.filter((p) => p.ts >= s.fillTs);
+    for (let k = 0; k < after.length; k++) {
+      const p = after[k];
+      if (p.c <= s.stop) { s.st = 'loss'; s.exit = p.c; break; }
+      if (s.target && k > 0 && p.c >= s.target) { s.st = 'win'; s.exit = s.target; break; }
+    }
+  }
+  const lp = pts[pts.length - 1].c;
+  s.px = Math.round(lp * 10000) / 10000;
+  return before !== s.st;
 }
 
 /** Markierungen am Signal; ok = true/false/null (unbekannt) je Filter */
@@ -358,49 +364,6 @@ function tagSignal(sg, idxDay, tr, earn) {
   sg.earn = earn || null;
   sg.eOk = earn === undefined ? null : !earn;
 }
-// ---------------------------------------------------------------------------------------------------
-// KI-Modell (logistische Regression, trainiert nachts per GitHub Action: scripts/train_signal_model.py)
-// Merkmale exakt wie features_at() im Python-Skript
-// ---------------------------------------------------------------------------------------------------
-async function loadModel(kv) {
-  const c = await kvGet(kv, 'ml:model', null);
-  if (c && Date.now() - c.at < 6 * 3600000) return c.m;
-  try {
-    const m = JSON.parse(await fetchText(MODEL_URL + '?t=' + Math.floor(Date.now() / 3600000), { 'Accept': 'application/json' }, 6000));
-    await kv.put('ml:model', JSON.stringify({ at: Date.now(), m }));
-    return m;
-  } catch (e) { return c ? c.m : null; }
-}
-function mlFeatures(s, start, sg, idxD, tr) {
-  const pts = [];
-  for (let i = 0; i < s.c.length; i++) if (s.c[i] > 0 && s.ts[i] >= start) pts.push(s.c[i]);
-  const j = pts.length - 1;
-  if (j < 6 || !s.prev) return null;
-  const p = pts[j], n = j + 1;
-  let sx = 0, sy = 0, sxy = 0, sxx = 0;
-  for (let i = 0; i < n; i++) { sx += i; sy += pts[i]; sxy += i * pts[i]; sxx += i * i; }
-  const den = n * sxx - sx * sx, b = den ? (n * sxy - sx * sy) / den : 0, a = (sy - b * sx) / n, line = a + b * (n - 1);
-  let ss = 0;
-  for (let i = 0; i < n; i++) { const r = pts[i] - (a + b * i); ss += r * r; }
-  const sd = Math.sqrt(ss / n), lo = Math.min.apply(null, pts), hi = Math.max.apply(null, pts);
-  const day = (p / s.prev - 1) * 100;
-  return {
-    r15: (p / pts[j - 3] - 1) * 100, r30: (p / pts[j - 6] - 1) * 100, r60: (p / pts[Math.max(0, j - 12)] - 1) * 100,
-    day, gap: (pts[0] / s.prev - 1) * 100, z: sd > 0 ? (p - line) / sd : 0, slope: b / p * 100 * 12,
-    tfrac: Math.min(1.5, j * 5 / 390), rpos: hi > lo ? (p - lo) / (hi - lo) : 1,
-    lrvol: sg.rvol > 0 ? Math.log(sg.rvol) : null, vwapd: sg.vwap > 0 ? (p / sg.vwap - 1) * 100 : null,
-    idx: idxD == null ? null : idxD, rs: idxD == null ? null : day - idxD,
-    tr: tr ? (tr.d === 'u' ? 1 : tr.d === 'd' ? -1 : 0) : null, trs: tr ? tr.s : null,
-    us: region(sg.t) === 'us' ? 1 : 0
-  };
-}
-function mlScore(m, f) {
-  if (!m || !m.coef || !f) return null;
-  let z = m.intercept;
-  m.features.forEach((k, i) => { const v = f[k]; const x = v == null || !isFinite(v) ? 0 : (v - m.mean[i]) / (m.std[i] || 1); z += m.coef[i] * x; });
-  return 1 / (1 + Math.exp(-Math.max(-30, Math.min(30, z))));
-}
-
 /** Qualität: wie viele der bekannten Prüfungen bestanden sind (★ von max. 5) */
 function quality(sg) {
   const ks = [sg.mkt, sg.tOk, sg.vOk, sg.rsOk, sg.eOk].filter((v) => v === true || v === false);
@@ -421,7 +384,6 @@ function warnText(sg, cfg) {
   if (cfg.fRS !== 'off' && sg.rsOk === false) w.push('schwächer als der Markt');
   if (cfg.fEarn !== 'off' && sg.earn) w.push('Zahlen ' + sg.earn);
   if (sg.qMax) w.push('★' + sg.q + '/' + sg.qMax);
-  if (sg.ml != null) w.push('KI ' + sg.ml + ' %');
   return w.length ? ' · ' + w.join(', ') : '';
 }
 
@@ -614,7 +576,7 @@ async function ohlc(t, range, interval, prePost) {
     const c = q.close && q.close[i];
     if (!(c > 0)) continue;
     const o = (q.open && q.open[i]) || c;
-    out.push({ ts: r.timestamp[i], o, h: Math.max((q.high && q.high[i]) || c, o, c), l: Math.min((q.low && q.low[i]) || c, o, c), c });
+    out.push({ ts: r.timestamp[i], o, h: Math.max((q.high && q.high[i]) || c, o, c), l: Math.min((q.low && q.low[i]) || c, o, c), c, v: (q.volume && q.volume[i]) || 0 });
   }
   return out;
 }
@@ -729,8 +691,8 @@ async function run(env, manual) {
   const pre = mk.usPre && cfg.usPre !== false;                          // vorbörsliche US-Kurse holen
   REQ = 0;
   const all = await kvGet(kv, 'tickers', null);
-  // Vor Börsenstart (6:30–9:15 Uhr): Tageskurse für den Mehrtagestrend holen
-  if (!manual && cfg.fTrend !== 'off' && mk.beWk && mk.beHm >= 6 * 60 + 30 && mk.beHm < 9 * 60 + 15 && all && all.list) {
+  // Vor Börsenstart (6:30–9:00 Uhr): Tageskurse für den Mehrtagestrend holen
+  if (!manual && cfg.fTrend !== 'off' && mk.beWk && mk.beHm >= 6 * 60 + 30 && mk.beHm < 9 * 60 && all && all.list) {
     await prepTrend(kv, all.list, mk, 30);
   }
   if (!manual && (!cfg.enabled || (!mk.eu && !mk.us && !pre))) {
@@ -748,7 +710,7 @@ async function run(env, manual) {
   }
 
   if (!all || !all.list || !all.list.length) {
-    const r = { at: now.toISOString(), error: 'Noch keine Tickerliste – einmal die App-Seite „Letzte 5 Min.“ öffnen.', signals: [], falls: [] };
+    const r = { at: now.toISOString(), error: 'Noch keine Tickerliste – einmal die App-Seite „Erste Kerze“ öffnen.', setups: [] };
     await kv.put('latest', JSON.stringify(r));
     return r;
   }
@@ -810,20 +772,14 @@ async function run(env, manual) {
     pm.errors.forEach((e) => errors.push(e));
   }
 
-  const found = [], moves = {};
+  const moves = {};
   Object.keys(data).forEach((t) => {
     if (!sigOK[t]) return;                                              // ETFs, Wechselkurse, nur-Alarm-Aktien: keine Signale
     const rg = region(t);
     const start = manual && !mk.eu && !mk.us && !pre ? 0 : (rg === 'us' ? mk.usStart : mk.euStart);
     const mv = moveOf(data[t], start);
     if (mv) moves[t] = mv;
-    const sg = signal(t, data[t], cfg, start);
-    if (!sg) return;
-    sg.n = names[t] || t;
-    if (rg === 'us' && pre && !mk.us) { sg.pre = true; sg.kind = 'Vorbörslich · ' + sg.kind; }
-    found.push(sg);
   });
-  found.sort((a, b) => b.score - a.score);
   const trendSt = cfg.fTrend !== 'off' ? await kvGet(kv, 'trend:' + mk.day, { i: 0, map: {} }) : { map: {} };
   const idxDay = (sym) => { const x = data[sym], lp = lastPrice(x); return lp && x.prev ? (lp / x.prev - 1) * 100 : null; };
   // Quartalszahlen: Datum aus der App-Tickerliste (heute / nächster Handelstag)
@@ -833,70 +789,91 @@ async function run(env, manual) {
   const nextTd = (iso) => { let d = addDays(iso, 1); while ([0, 6].indexOf(new Date(d + 'T12:00:00Z').getUTCDay()) !== -1) d = addDays(d, 1); return d; };
   const nyDay = new Date((mk.usStart + 12 * 3600) * 1000).toISOString().slice(0, 10);
   const nowSec = Math.floor(now.getTime() / 1000);
-  found.forEach((sg) => {
-    const rg = region(sg.t);
-    const iSym = rg === 'us' ? (sg.pre ? IDX.pre : IDX.us) : IDX.eu;
-    const dd = rg === 'us' ? nyDay : mk.day, ed = edOf[sg.t];
+
+  // ── Erste Kerze: Kandidaten aus den Schlusskursen, Prüfung mit echten 5-Min.-Kerzen ─────────────────
+  const fKey = 'fcr:' + mk.day;
+  const fst = await kvGet(kv, fKey, { s: {} });
+  const rr = Number(cfg.rr) >= 0 ? Number(cfg.rr) : 3, maxBar = Math.max(4, Math.round((Number(cfg.win) || 90) / 5));
+  const liveR = (rg) => (rg === 'eu' && mk.eu) || (rg === 'us' && mk.us);
+  const startOf = (rg) => rg === 'us' ? mk.usStart : mk.euStart;
+  let fCh = false;
+  const fresh = [], cands = [];
+  Object.keys(data).forEach((t) => {
+    const rg = region(t);
+    if (!sigOK[t] || !liveR(rg)) return;
+    const sp = data[t], start = startOf(rg), pts = [];
+    for (let i = 0; i < sp.c.length; i++) if (sp.c[i] > 0 && sp.ts[i] >= start) pts.push({ ts: sp.ts[i], c: sp.c[i] });
+    if (pts.length < 3 || !atOpen(pts[0].ts, start, rg)) return;
+    const s = fst.s[t], nb = pts.length - 1;
+    if (s && (s.st === 'set' || s.st === 'fill')) { if (fcrTrack(s, pts)) fCh = true; return; }
+    if (s && s.st !== 'w') return;
+    if (nb > maxBar + 3) { if (s) { fst.s[t] = { st: 'none' }; fCh = true; } return; }
+    if (!s) {
+      let mx = 0;
+      for (let i = 1; i < pts.length; i++) mx = Math.max(mx, pts[i].c);
+      if (mx > pts[0].c * 1.001) cands.push({ t, pr: mx / pts[0].c });
+    } else if ((s.n || 0) < FCR.perTicker && pts.some((p) => p.ts > s.chk && p.c > s.H)) cands.push({ t, pr: 10 });
+  });
+  cands.sort((a, b) => b.pr - a.pr);
+  const fBudget = Math.max(0, Math.min(FCR.maxFetch, 44 - REQ - Math.min(MAX_DEVICES, 3) - 2));
+  const chk = cands.slice(0, fBudget);
+  const got = await Promise.allSettled(chk.map((x) => ohlc(x.t, '5d', '5m')));
+  got.forEach((r, k) => {
+    const t = chk[k].t, rg = region(t), start = startOf(rg), old = fst.s[t] || {};
+    fCh = true;
+    if (r.status !== 'fulfilled') { fst.s[t] = Object.assign({}, old, { st: old.st || 'w', n: (old.n || 0) + 1, H: old.H || Infinity, chk: old.chk || 0 }); return; }
+    const bars = r.value, today = bars.filter((b) => b.ts >= start);
+    if (today.length && today[today.length - 1].ts + 300 > nowSec) today.pop();          // laufende Kerze nicht werten
+    if (!today.length || !atOpen(today[0].ts, start, rg)) { fst.s[t] = { st: 'x' }; return; }
+    // Volumen der ersten Kerze im Vergleich zur ersten Kerze der Vortage („Aktie im Spiel“)
+    const firsts = {};
+    bars.forEach((b) => { if (b.ts < start) { const d = Math.floor((b.ts - start) / 86400); if (!firsts[d] || b.ts < firsts[d].ts) firsts[d] = b; } });
+    const pv = Object.keys(firsts).map((d) => firsts[d].v).filter((v) => v > 0);
+    const rvol = pv.length && today[0].v > 0 ? Math.round(today[0].v / (pv.reduce((a, v) => a + v, 0) / pv.length) * 10) / 10 : null;
+    const su = today.length >= 3 ? fcrSetup(today, maxBar) : null;
+    if (!su || su.skip) {
+      const done = (su && su.skip) || today.length - 1 >= maxBar;
+      fst.s[t] = done ? { st: 'none' } : { st: 'w', H: today[0].h, chk: today[today.length - 1].ts, n: (old.n || 0) + 1 };
+      return;
+    }
+    const cur = fcrState(today, su, rr, false);
+    let pvv = 0, vv = 0;
+    for (let k2 = 0; k2 <= su.i; k2++) { const b = today[k2]; pvv += (b.h + b.l + b.c) / 3 * b.v; vv += b.v; }
+    const lp = lastPrice(data[t]) || today[today.length - 1].c, r4 = (x) => Math.round(x * 10000) / 10000;
+    const sg = { dir: 'up', t, n: names[t] || t, kind: 'Erste Kerze', src: 'fcr', at: now.toISOString(), sb: today[su.i].ts,
+      H: r4(today[0].h), L: r4(today[0].l), entry: r4(su.entry), stop: r4(su.stop), target: rr > 0 ? r4(su.entry + rr * (su.entry - su.stop)) : null, rr,
+      risk: r2(su.risk), stopPct: r2(-su.risk), st: cur.st, fillTs: cur.fillTs || null, exit: cur.exit ? r4(cur.exit) : null,
+      px: r4(lp), day: data[t].prev ? r2((lp / data[t].prev - 1) * 100) : 0, validTo: today[su.i].ts + 300 + FCR.validBars * 300, rvol,
+      ageMin: Math.max(0, Math.round((nowSec - (today[today.length - 1].ts + 300)) / 60)), cur: curSym(t) };
+    sg.vOk = rvol == null ? null : rvol >= 1.5;
+    if (vv > 0) { sg.vwap = r4(pvv / vv); sg.vwapOk = su.entry > sg.vwap; }
+    const dd = rg === 'us' ? nyDay : mk.day, ed = edOf[t];
     const earn = cfg.fEarn === 'off' ? null : ed === undefined ? undefined : ed === dd ? 'heute' : ed === nextTd(dd) ? 'morgen' : '';
-    tagSignal(sg, cfg.fMarket !== 'off' || cfg.fRS !== 'off' ? idxDay(iSym) : null, trendSt.map[sg.t], earn);
+    tagSignal(sg, cfg.fMarket !== 'off' || cfg.fRS !== 'off' ? idxDay(rg === 'us' ? IDX.us : IDX.eu) : null, trendSt.map[t], earn);
     if (cfg.fRS === 'off') { sg.rs = null; sg.rsOk = null; }
     if (cfg.fMarket === 'off') sg.mkt = null;
-    // Alter des letzten Kurses (Yahoo ist teils verzögert)
-    const ts = data[sg.t] && data[sg.t].ts;
-    if (ts && ts.length) { sg.dataTs = ts[ts.length - 1]; sg.ageMin = Math.max(0, Math.round((nowSec - sg.dataTs) / 60)); }
+    if (cfg.fVol === 'off') sg.vOk = null;
     quality(sg);
+    sg.flt = filtered(sg, cfg) || (cfg.minQ > 0 && sg.qMax > 0 && sg.q < Math.min(cfg.minQ, sg.qMax));
+    sg.live = cur.st === 'set' || cur.st === 'fill';                   // beim Erkennen noch handelbar
+    fst.s[t] = sg;
+    if (sg.live && !sg.flt) { sg.pushed = true; fresh.push(sg); }
   });
+  // Nach Börsenschluss: offene Setups mit Schlusskurs abschließen
+  Object.keys(fst.s).forEach((t) => {
+    const s = fst.s[t];
+    if (!s || (s.st !== 'fill' && s.st !== 'set')) return;
+    const rg = region(t), ny = rg === 'us';
+    if ((ny ? mk.nyHm : mk.beHm) < (ny ? 16 * 60 : 17 * 60 + 35) || liveR(rg)) return;
+    s.st = s.st === 'fill' ? 'close' : 'exp'; s.exit = s.st === 'close' ? s.px : null; fCh = true;
+  });
+  if (fCh || chk.length) await kv.put(fKey, JSON.stringify(fst), { expirationTtl: 3 * 86400 });
+  const setups = Object.keys(fst.s).map((t) => fst.s[t]).filter((s) => s && s.entry).sort((a, b) => b.sb - a.sb);
 
-  // Tageszähler: höchstens maxPerDay je Aktie und Richtung, Abstand gapMin, nur bei neuem Hoch/Tief
+  // Tagesspeicher (Meldungen, Heute im Blick)
   const dayKey = 'day:' + mk.day;
   const day = await kvGet(kv, dayKey, { counts: {}, log: [] });
-  const fresh = [], cand = [];
-  found.forEach((sg) => {
-    const rg = region(sg.t);
-    if (!((rg === 'eu' && mk.eu) || (rg === 'us' && (mk.us || pre)))) return;     // Börse zu: nur anzeigen
-    if (sg.dir === 'down' && !cfg.notifyDown) return;
-    const key = (sg.dir === 'down' ? 'v:' : '') + sg.t;
-    const c = day.counts[key] || { n: 0, ts: 0, px: 0 };
-    const newExt = sg.dir === 'down' ? sg.px <= c.px * 0.995 : sg.px >= c.px * 1.005;
-    if (c.n >= cfg.maxPerDay || (c.ts && Date.now() - c.ts < cfg.gapMin * 60000) || (c.px && !newExt)) return;
-    if (filtered(sg, cfg)) return;                                      // Markt/Trend schon bekannt
-    cand.push({ sg, key, c });
-  });
-  // Volumen nur für Meldungs-Kandidaten prüfen (je eine Abfrage) – so viele, wie das Abfrage-Limit erlaubt
-  if (cfg.fVol !== 'off') {
-    const budget = Math.max(0, 44 - REQ - Math.min(MAX_DEVICES, 3));
-    const chk = cand.slice(0, budget);
-    const vi = await Promise.allSettled(chk.map((x) => volInfo(x.sg.t, x.sg.pre)));
-    vi.forEach((r, i) => {
-      const sg = chk[i].sg, v = r.status === 'fulfilled' ? r.value : null;
-      if (!v) return;
-      sg.rvol = v.rvol;
-      sg.vOk = v.rvol == null ? null : v.rvol >= 1.5;
-      if (v.vwap) { sg.vwap = v.vwap; sg.vwapOk = sg.dir === 'up' ? sg.px > v.vwap : sg.px < v.vwap; }
-    });
-  }
-  // KI-Wahrscheinlichkeit für steigende Signale (Plus bis Börsenschluss nach Kosten)
-  const model = await loadModel(kv).catch(() => null);
-  if (model && model.coef) {
-    const scoreIt = (sg) => {
-      if (sg.dir !== 'up' || !data[sg.t]) return;
-      const rg = region(sg.t), start = rg === 'us' ? mk.usStart : mk.euStart;
-      const iSym = rg === 'us' ? (sg.pre ? IDX.pre : IDX.us) : IDX.eu;
-      const f = mlFeatures(data[sg.t], start, sg, idxDay(iSym), trendSt.map[sg.t]);
-      const pr = mlScore(model, f);
-      if (pr != null) sg.ml = Math.round(pr * 100);
-    };
-    found.forEach(scoreIt);
-  }
-  cand.forEach(({ sg, key, c }) => {
-    quality(sg);
-    if (model && model.usable && cfg.minMl > 0 && sg.dir === 'up' && sg.ml != null && sg.ml < cfg.minMl) return;   // KI hält das Signal für schwach
-    if (filtered(sg, cfg)) return;
-    if (cfg.minQ > 0 && sg.qMax && sg.q < Math.min(cfg.minQ, sg.qMax)) return;      // zu wenige Prüfungen bestanden
-    day.counts[key] = { n: c.n + 1, ts: Date.now(), px: sg.px };
-    sg.nr = c.n + 1; sg.at = now.toISOString();
-    fresh.push(sg);
-  });
+  day.counts = day.counts || {};
   // Starke Bewegung in der letzten Stunde (≥ hourMin %) – einmal je Aktie und Tag melden
   const hMin = Math.max(1, Number(cfg.hourMin) || 5), hour = [], hourDown = [], hourFresh = [], hourNew = [];
   const isLive = (t) => { const rg = region(t); return (rg === 'eu' && mk.eu) || (rg === 'us' && (mk.us || pre)); };
@@ -917,7 +894,7 @@ async function run(env, manual) {
     seenCh = true;
     return true;
   };
-  fresh.forEach((sg) => addSeen(sg, '5m', sg.dir));
+  fresh.forEach((sg) => addSeen(sg, 'fcr', 'up'));
   hour.concat(hourDown).forEach((x) => {
     const key = 'h:' + (x.r60 < 0 ? 'v:' : '') + x.t;
     if (day.counts[key]) return;
@@ -935,8 +912,8 @@ async function run(env, manual) {
     await kv.put(dayKey, JSON.stringify(day), { expirationTtl: 3 * 86400 });
   }
   // Signal-Journal (für die Signal-Bilanz der App, auch wenn die App tagelang nicht offen war):
-  // erstes steigendes 5-Min.-Signal und erster 1-Std.-Anstieg je Aktie und Börsentag
-  const jAdd = fresh.filter((x) => x.dir === 'up').map((x) => ({ x, src: '5m' }))
+  // jedes Setup „Erste Kerze“ (auch gefilterte, markiert) und erster 1-Std.-Anstieg je Aktie und Börsentag
+  const jAdd = setups.filter((x) => x.live && x.at === now.toISOString()).map((x) => ({ x, src: 'fcr' }))
     .concat(hourNew.map((x) => ({ x, src: '1h' })));
   if (jAdd.length) {
     const jr = await kvGet(kv, 'journal', []);
@@ -947,13 +924,15 @@ async function run(env, manual) {
       const d = region(x.t) === 'us' ? nyDate : mk.day;
       if (have[x.t + '|' + d + '|' + src]) return;
       have[x.t + '|' + d + '|' + src] = 1;
-      jr.unshift({ t: x.t, n: x.n || names[x.t] || x.t, day: d, at: now.toISOString(), px: x.px, stop: x.stop || null, kind: x.kind || 'Anstieg in 1 Std.', src, pre: !!x.pre });
+      jr.unshift(src === 'fcr'
+        ? { t: x.t, n: x.n, day: d, at: x.at, px: x.entry, entry: x.entry, stop: x.stop, target: x.target, rr: x.rr, sb: x.sb, kind: 'Erste Kerze', src, flt: !!x.flt, q: x.q, qMax: x.qMax }
+        : { t: x.t, n: x.n || names[x.t] || x.t, day: d, at: now.toISOString(), px: x.px, stop: x.stop || null, kind: x.kind || 'Anstieg in 1 Std.', src, pre: !!x.pre });
     });
     await kv.put('journal', JSON.stringify(jr.slice(0, 800)));
   }
   const latest = {
     at: now.toISOString(), markets: { eu: mk.eu, us: mk.us, usPre: pre }, requested: pick.length, ok: Object.keys(data).length,
-    signals: found.filter((x) => x.dir === 'up').slice(0, 40), falls: found.filter((x) => x.dir === 'down').slice(0, 40),
+    setups: setups.slice(0, 60), fcr: { watching: Object.keys(fst.s).filter((t) => fst.s[t].st === 'w').length, checked: Object.keys(fst.s).length, fetched: chk.length, cands: cands.length, rr, win: maxBar * 5 },
     fresh: fresh.length, errors: errors.slice(0, 3), manual: !!manual, closed: !mk.eu && !mk.us && !pre,
     hour: hour.slice(0, 40), hourDown: hourDown.slice(0, 20), hourMin: hMin, track
   };
@@ -1030,16 +1009,16 @@ async function run(env, manual) {
     pushed = await pushAll(kv);
   }
   if (fresh.length) {
-    const ups = fresh.filter((s) => s.dir === 'up'), downs = fresh.filter((s) => s.dir === 'down');
-    const part = (list, ico, one, many) => !list.length ? null : {
-      title: list.length === 1 ? ico + ' ' + list[0].t + ' ' + one : ico + ' ' + list.length + ' Aktien ' + many,
-      lines: list.slice(0, 3).map((s) => s.t + (s.pre ? ' (vorbörslich)' : '') + ' ' + fmt(s.r15) + ' in 15 Min. · Tag ' + fmt(s.day) + (s.stopPct != null ? ' · Stop ' + fmt(s.stopPct) : '') + warnText(s, cfg))
-    };
-    const a = part(ups, '📈', 'steigt gerade', 'steigen gerade'), b = part(downs, '📉', 'fällt gerade', 'fallen gerade');
+    const hm = (ts) => new Date(ts * 1000).toLocaleTimeString('de-DE', { timeZone: 'Europe/Berlin', hour: '2-digit', minute: '2-digit' });
+    const px = (v, s) => Number(v).toFixed(2).replace('.', ',') + (s.cur ? ' ' + s.cur : '');
+    const line = (s) => s.t + ' Limit ' + px(s.entry, s) + ' · Stop ' + px(s.stop, s) + ' (−' + String(s.risk).replace('.', ',') + ' %)' +
+      (s.target ? ' · Ziel ' + px(s.target, s) + ' (' + s.rr + ':1)' : '') + ' · bis ' + hm(s.validTo) + ' Uhr' +
+      (s.st === 'fill' ? ' · Limit schon erreicht, jetzt ' + px(s.px, s) : '') + (s.ageMin >= 8 ? ' · Kurse ' + s.ageMin + ' Min. alt' : '') + warnText(s, cfg);
+    const title = fresh.length === 1 ? '🕯️ ' + fresh[0].t + ': Ausbruch erste Kerze' : '🕯️ ' + fresh.length + ' Setups „Erste Kerze“';
     const msg = {
-      title: [].concat(parts.map((x) => x.title), a ? [a.title] : [], b ? [b.title] : []).join(' · '),
-      body: [].concat(parts.map((x) => x.line), a ? a.lines : [], b ? b.lines : []).join('\n') + (fresh.length > 6 ? '\n… und weitere' : ''),
-      url: './#/rising', tag: 'alarm-' + now.getTime(), at: now.toISOString()
+      title: [].concat(parts.map((x) => x.title), [title]).join(' · '),
+      body: [].concat(parts.map((x) => x.line), fresh.slice(0, 4).map(line)).join('\n') + (fresh.length > 4 ? '\n… und ' + (fresh.length - 4) + ' weitere' : ''),
+      url: fresh.length === 1 ? './#/stock/' + encodeURIComponent(fresh[0].t) + '/chart' : './#/rising', tag: 'alarm-' + now.getTime(), at: now.toISOString()
     };
     await kv.put('msg', JSON.stringify(msg), { expirationTtl: 86400 });
     pushed = await pushAll(kv);
@@ -1106,12 +1085,12 @@ async function saveCfg(kv, body) {
   if (typeof body.usPre === 'boolean') cur.usPre = body.usPre;
   ['fMarket', 'fVol', 'fTrend', 'fRS', 'fEarn'].forEach((k) => { if (FMODES.indexOf(body[k]) !== -1) cur[k] = body[k]; });
   if (Number(body.minQ) >= 0 && Number(body.minQ) <= 5) cur.minQ = Number(body.minQ);
-  if (Number(body.minMl) >= 0 && Number(body.minMl) <= 90) cur.minMl = Number(body.minMl);
+  if ([30, 60, 90, 120].indexOf(Number(body.win)) !== -1) cur.win = Number(body.win);
+  if ([0, 1.5, 2, 3].indexOf(Number(body.rr)) !== -1) cur.rr = Number(body.rr);
   if (Number(body.hourMin) >= 1 && Number(body.hourMin) <= 30) cur.hourMin = Number(body.hourMin);
   if (typeof body.hourPush === 'boolean') cur.hourPush = body.hourPush;
   if (typeof body.patIntra === 'boolean') cur.patIntra = body.patIntra;
   if (typeof body.patDaily === 'boolean') cur.patDaily = body.patDaily;
-  if (isFinite(body.minRise)) cur.minRise = Math.min(5, Math.max(0.3, Number(body.minRise)));
   await kv.put('cfg', JSON.stringify(cur));
   return cur;
 }
@@ -1122,7 +1101,7 @@ async function route(path, request, env) {
   if (!kv) return json({ error: 'KV-Speicher ALARM fehlt (Einrichtung Schritt 2).', setup: true }, 503);
 
   if (path === '/key') return json({ publicKey: (await vapid(kv)).pub });
-  if (path === '/msg') return json(await kvGet(kv, 'msg', { title: '📈 5-Minuten-Alarm', body: 'Öffne die App für Details.', url: './#/rising' }));
+  if (path === '/msg') return json(await kvGet(kv, 'msg', { title: '🕯️ Aktien-Alarm', body: 'Öffne die App für Details.', url: './#/rising' }));
   if (path === '/latest') {
     const mk = markets(new Date());
     const [latest, day, cfg, subs, tk, pos, al] = await Promise.all([kvGet(kv, 'latest', null), kvGet(kv, 'day:' + mk.day, { log: [] }),
@@ -1189,7 +1168,7 @@ async function route(path, request, env) {
     return json({ ok: true, count: list.length });
   }
   if (path === '/test') {
-    await kv.put('msg', JSON.stringify({ title: '📈 Test: 5-Minuten-Alarme sind aktiv', body: 'So kommt eine Meldung, wenn eine Aktie gerade steigt oder fällt.', url: './#/rising', tag: 'alarm-test' }), { expirationTtl: 3600 });
+    await kv.put('msg', JSON.stringify({ title: '🕯️ Test: Alarme sind aktiv', body: 'So kommt eine Meldung, z. B. wenn eine Aktie über ihre erste Kerze ausbricht.', url: './#/rising', tag: 'alarm-test' }), { expirationTtl: 3600 });
     return json({ ok: true, sent: await pushAll(kv) });
   }
   if (path === '/run') return json(await run(env, true));

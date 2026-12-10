@@ -497,7 +497,7 @@ window.App.StockChart = (function () {
             statHtml(p) + '<div class="cp-info">' + p.info + '</div></div></div>';
         }).join('') : '<div class="cp-info" style="padding:4px 0;">Keine Muster' + (minConf ? ' mit dieser Trefferquote' : '') + ' in diesem Zeitraum.</div>') +
         '<div class="cp-info" style="margin-top:6px;">Trefferquote = wie oft der Kurs bei <b>dieser Aktie</b> nach dem Muster ' + HL + ' später in die erwartete Richtung stand (im geladenen Zeitraum). ▲ grün = bullisch, ▼ rot = bärisch. Blaue Box = Order Block, Linien = Flaggen-Kanal bzw. Nackenlinie, gestrichelt waagrecht = Unterstützung/Widerstand. Vergangenheit ist keine Garantie.' +
-        (unit ? ' Push bei neuen Mustern: Markt › Letzte 5 Min. › Einstellungen.' : '') + '</div>';
+        (unit ? ' Push bei neuen Mustern: Markt › Erste Kerze › Einstellungen.' : '') + '</div>';
       box.querySelectorAll('[data-cshow]').forEach(function (b) {
         b.onclick = function () {
           var o2 = showOpts(), k = b.getAttribute('data-cshow');
