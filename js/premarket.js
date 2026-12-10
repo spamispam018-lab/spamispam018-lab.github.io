@@ -97,6 +97,18 @@ window.App.PreMarket = (function () {
     } catch (e) { return { points: [], meta: {} }; }
   }
 
+  /** Umrechnung in Euro nach Handelswährung (vorher wurde jeder Kurs als US-Dollar umgerechnet, auch Euro-Kurse) */
+  function toEurFactor(data, eurUsd, stock) {
+    var meta = {};
+    try { meta = data.chart.result[0].meta || {}; } catch (e) {}
+    var c = meta.currency;
+    if (c === 'EUR') return 1;
+    if (c === 'USD' || !c) return eurUsd > 0 ? 1 / eurUsd : 0.92;
+    // andere Währungen (GBp, CHF, SEK …): Verhältnis zum Euro-Kurs der App, wenn plausibel
+    var app = stock && stock.quote && stock.quote.price, px = meta.regularMarketPrice;
+    return app > 0 && px > 0 ? app / px : 1;
+  }
+
   function extractFutures(data) {
     try {
       var meta = data.chart.result[0].meta;
@@ -121,6 +133,15 @@ window.App.PreMarket = (function () {
     if (h >= 9.5 && h < 16) return 'regular';
     if (h >= 16 && h < 20) return 'post';
     return 'closed';
+  }
+
+  /** Europäische Börsen: Handel 9:00–17:30 deutscher Zeit */
+  function classifyEu(ms) {
+    var s = new Date(ms).toLocaleString('en-US', { timeZone: 'Europe/Berlin', hour12: false });
+    var m = s.match(/(\d+):(\d+)/);
+    if (!m) return 'closed';
+    var h = parseInt(m[1], 10) + parseInt(m[2], 10) / 60;
+    return h >= 9 && h <= 17.5 ? 'regular' : 'closed';
   }
 
   function getTimeInfo(targetHour, currentHour) {
@@ -218,30 +239,22 @@ window.App.PreMarket = (function () {
     state.ticker = ticker;
     state.chartRange = '1d'; // Bei jedem neuen Aufruf auf 1T zurücksetzen
 
-    if (!isUsTicker(ticker)) {
-      // Europäische Aktie: vereinfachte Live-Karte (ohne Futures)
-      container.innerHTML = buildShell(ticker).replace('US-Vorbörse', 'Live-Kurs');
-      bindEvents(container, ticker, stock);
-      bindPills(container);
-      refresh(container, ticker, stock);
-      return;
-    }
-
-    container.innerHTML = buildShell(ticker);
+    // Europäische Aktie: eigene Live-Karte (Handelszeit der Heimatbörse, ohne US-Futures und US-Vergleich)
+    container.innerHTML = buildShell(ticker, !isUsTicker(ticker));
     bindEvents(container, ticker, stock);
     bindPills(container);
     refresh(container, ticker, stock);
   }
 
-  function buildShell(ticker) {
+  function buildShell(ticker, eu) {
     return '' +
       '<div class="card" id="pm-card">' +
         '<div class="card-header-dotted">' +
-          '<span class="card-title">🇺🇸 US-Vorbörse · ' + ticker + '</span>' +
+          '<span class="card-title">' + (eu ? '🇪🇺 Live-Kurs · ' : '🇺🇸 US-Vorbörse · ') + ticker + '</span>' +
           '<span id="pm-session-badge" class="period-tag">—</span>' +
         '</div>' +
         
-        '<div id="pm-futures" style="display:flex; justify-content:space-between; font-size:0.75rem; font-weight:600; background:var(--bg-tertiary); padding:6px 10px; border-radius:var(--radius-sm); margin-bottom:10px;">' +
+        '<div id="pm-futures" style="display:' + (eu ? 'none' : 'flex') + '; justify-content:space-between; font-size:0.75rem; font-weight:600; background:var(--bg-tertiary); padding:6px 10px; border-radius:var(--radius-sm); margin-bottom:10px;">' +
           '<span id="fut-nq" data-pm-info="nq" style="cursor:pointer;" title="Info anzeigen">NASDAQ: —</span>' +
           '<span id="fut-es" data-pm-info="es" style="cursor:pointer;" title="Info anzeigen">S&P 500: —</span>' +
         '</div>' +
@@ -337,16 +350,18 @@ window.App.PreMarket = (function () {
     var statusEl = container.querySelector('#pm-status');
     if (statusEl) statusEl.textContent = 'Rufe Daten ab…';
 
+    var eu = !isUsTicker(ticker);
     return Promise.all([
-      fetchChart(ticker, true, '5d'),
+      fetchChart(ticker, !eu, '5d'),
       fetchChart('EURUSD=X', false),
-      fetchChart('NQ=F', false),
-      fetchChart('ES=F', false)
+      eu ? null : fetchChart('NQ=F', false),
+      eu ? null : fetchChart('ES=F', false)
     ]).then(function (res) {
+      if (eu) { renderData(container, ticker, stock, res[0], res[1], null, null, null); return; }
       // Deutscher Live-Kurs (Xetra/Frankfurt/Stuttgart/Berlin) als Vergleichsbasis
       var fx = 1.09;
       try { fx = res[1].chart.result[0].meta.regularMarketPrice; } catch (e) {}
-      var us = extractSeries(res[0], fx > 0 ? 1 / fx : 0.92).points;
+      var us = extractSeries(res[0], toEurFactor(res[0], fx, stock)).points;
       var refEur = us.length ? us[us.length - 1].price : null;
       var dePromise = (window.App.Live && window.App.Live.fetchGermanQuote)
         ? Promise.race([
@@ -367,9 +382,8 @@ window.App.PreMarket = (function () {
   function renderData(container, ticker, stock, preData, fxData, nqData, esData, deQuote) {
     var fx = 1.09;
     try { fx = fxData.chart.result[0].meta.regularMarketPrice; } catch(e){}
-    var usdToEur = fx > 0 ? 1 / fx : 0.92;
-
-    var preSeries = extractSeries(preData, usdToEur);
+    var eu = !isUsTicker(ticker);
+    var preSeries = extractSeries(preData, toEurFactor(preData, fx, stock));
     var currentPriceEur = (stock.quote && stock.quote.price) || 0;
 
     var allPoints = preSeries.points || [];
@@ -398,10 +412,10 @@ window.App.PreMarket = (function () {
       futEsEl.innerHTML = 'S&P 500: <span style="color:' + (es.pct >= 0 ? 'var(--bullish)' : 'var(--bearish)') + ';">' + (es.pct >= 0 ? '+' : '') + fmt(es.pct) + '%</span>';
     }
 
-    var session = lastPre ? classifySession(lastPre.t) : 'closed';
+    var session = lastPre ? (eu ? classifyEu(lastPre.t) : classifySession(lastPre.t)) : 'closed';
     var sessionBadge = container.querySelector('#pm-session-badge');
     if (sessionBadge) {
-      sessionBadge.textContent = session === 'pre' ? 'Vorbörse läuft' :
+      sessionBadge.textContent = eu ? (session === 'regular' && isXetraOpen() && Date.now() - lastPre.t < 30 * 60000 ? 'Handel läuft' : 'geschlossen') : session === 'pre' ? 'Vorbörse läuft' :
                                  session === 'regular' ? 'US-Handel läuft' :
                                  session === 'post' ? 'Nachbörse' : 'geschlossen';
       sessionBadge.style.background = session === 'pre' ? 'var(--tag-yellow-bg)' :
@@ -414,7 +428,7 @@ window.App.PreMarket = (function () {
     var statusEl = container.querySelector('#pm-status');
     if (statusEl) {
       if (lastPre) {
-        var labelText = session === 'pre' ? 'Letzter Vorbörsenkurs' : (session === 'regular' ? 'Letzter US-Kurs' : 'Letzter Nachbörsenkurs');
+        var labelText = eu ? 'Letzter Kurs' : session === 'pre' ? 'Letzter Vorbörsenkurs' : (session === 'regular' ? 'Letzter US-Kurs' : 'Letzter Nachbörsenkurs');
         statusEl.innerHTML = labelText + ': <strong>' +
           window.App.Format.currency(lastPre.price, 'EUR') + '</strong>' +
           ' um ' + new Date(lastPre.t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
@@ -454,7 +468,8 @@ window.App.PreMarket = (function () {
     }
 
     var signalEl = container.querySelector('#pm-signal');
-    if (signalEl) {
+    if (signalEl && eu) signalEl.innerHTML = '';
+    else if (signalEl) {
       var signal = computeSignal(lastPre ? lastPre.price : null, germanNow);
       if (!signal) {
         signalEl.innerHTML = '<div style="font-size:0.78rem;color:var(--text-dim);">Kein Signal berechenbar.</div>';
@@ -489,7 +504,7 @@ window.App.PreMarket = (function () {
     if (momEl) {
       var mom = computeMomentum(prePoints);
       if (mom && prePoints.length > 0) {
-        var isDangerZone = (cetHour() >= 15.0 && cetHour() <= 15.5); 
+        var isDangerZone = !eu && (cetHour() >= 15.0 && cetHour() <= 15.5);
         
         if (mom.dir === 'down') {
           var alertColor = isDangerZone ? 'var(--bearish)' : 'var(--tag-yellow)';
@@ -521,7 +536,7 @@ window.App.PreMarket = (function () {
         xetraTimeStr = '⏱️ Xetra öffnet in <strong>' + getTimeInfo(9, cetHour()) + '</strong> (09:00 CET)<br>';
       }
 
-      timesEl.innerHTML =
+      timesEl.innerHTML = eu ? xetraTimeStr.replace(/Xetra/g, 'Börse') :
         '⏱️ US-Open in <strong>' + getTimeInfo(9.5, etHour()) + '</strong> (15:30 CET)<br>' +
         '⏱️ US-Close in <strong>' + getTimeInfo(16, etHour()) + '</strong> (22:00 CET)<br>' +
         '⏱️ Trade Republic (23:00) in <strong>' + getTimeInfo(23, cetHour()) + '</strong><br>' +
@@ -529,7 +544,8 @@ window.App.PreMarket = (function () {
     }
 
     var infoEl = container.querySelector('#pm-info');
-    if (infoEl) {
+    if (infoEl && eu) infoEl.innerHTML = 'Minutenkurse von heute an der Heimatbörse, umgerechnet in Euro. VWAP und RSI nur vom letzten Handelstag.';
+    else if (infoEl) {
       var xetraLabel = xetraOpen 
         ? '<strong style="color:var(--bullish);">Xetra ist geöffnet</strong>' 
         : '<strong style="color:var(--text-dim);">Xetra ist geschlossen</strong>';
@@ -547,7 +563,7 @@ window.App.PreMarket = (function () {
         'Der Pfeil zeigt, in welche Richtung der deutsche Kurs tendiert.';
     }
 
-    var hLines = [{
+    var hLines = eu ? [] : [{
       value: germanNow,
       color: '#f59e0b',
       width: 2,

@@ -104,7 +104,7 @@ window.App.PriceBias = (function () {
       n++;
       errM += Math.abs(act - pred) / now; errN += Math.abs(act - now) / now;   // Fehler bezogen auf den Kurs am Prognosetag
       if (Math.abs(pred / now - 1) > 0.001) { moves++; if ((pred > now) === (act > now)) hits++; }
-      if (sd && Math.abs(Math.log(act / pred)) <= sd * Math.sqrt(days)) inBand++;
+      if (sd && Math.abs(Math.log(act / now)) <= sd * Math.sqrt(days)) inBand++;    // Spanne um den Kurs am Tag
     }
     return n ? { n: n, hit: moves ? hits / moves : null, moves: moves, mae: errM / n * 100, maeNaive: errN / n * 100, band: inBand / n } : null;
   }
