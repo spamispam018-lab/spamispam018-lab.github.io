@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-15T02:22:15.692008+00:00",
+ "updated": "2026-12-16T02:30:33.087039+00:00",
  "items": [
   {
    "id": "DGS10",
@@ -8,16 +8,15 @@
    "unit": "%",
    "freq": "d",
    "decimals": 2,
-   "value": 4.88,
-   "delta": -0.1,
+   "value": 4.86,
+   "delta": -0.29,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-11",
+   "date": "2026-12-14",
    "signal": "warn",
    "hint": "Hohe Renditen belasten Wachstums- und Immobilienwerte.",
    "why": "Referenzzins für Bewertungen weltweit.",
    "series": [
-    5.01,
     4.94,
     5.01,
     4.96,
@@ -76,7 +75,8 @@
     5.01,
     4.92,
     4.93,
-    4.88
+    4.88,
+    4.86
    ]
   },
   {
@@ -86,16 +86,15 @@
    "unit": "Pp",
    "freq": "d",
    "decimals": 2,
-   "value": 0.14,
-   "delta": -0.13,
+   "value": 0.17,
+   "delta": -0.1,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "ok",
    "hint": "Negativ = invertierte Zinskurve, historisch ein Rezessions-Warnsignal.",
    "why": "Abstand zwischen langen und kurzen Zinsen.",
    "series": [
-    0.27,
     0.25,
     0.2,
     0.25,
@@ -154,7 +153,8 @@
     0.14,
     0.15,
     0.14,
-    0.14
+    0.14,
+    0.17
    ]
   },
   {
@@ -168,14 +168,11 @@
    "delta": 0.26,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-11",
+   "date": "2026-12-14",
    "signal": "neutral",
    "hint": "",
    "why": "Zinsniveau der US-Notenbank.",
    "series": [
-    3.88,
-    3.88,
-    3.88,
     3.88,
     3.88,
     3.88,
@@ -232,6 +229,9 @@
     3.89,
     3.89,
     4.14,
+    4.14,
+    4.14,
+    4.14,
     4.14
    ]
   },
@@ -246,7 +246,7 @@
    "delta": 0.0,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "neutral",
    "hint": "",
    "why": "Leitzins der Europäischen Zentralbank.",
@@ -710,16 +710,15 @@
    "unit": "Pp",
    "freq": "d",
    "decimals": 2,
-   "value": 3.8,
-   "delta": 0.5,
+   "value": 3.85,
+   "delta": 0.62,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-11",
+   "date": "2026-12-14",
    "signal": "ok",
    "hint": "Steigende Aufschläge zeigen Kreditstress, oft vor Kursverlusten.",
    "why": "Risikoaufschlag riskanter Unternehmensanleihen.",
    "series": [
-    2.66,
     2.68,
     2.73,
     2.8,
@@ -778,7 +777,8 @@
     3.6,
     3.65,
     3.76,
-    3.8
+    3.8,
+    3.85
    ]
   },
   {
@@ -788,16 +788,15 @@
    "unit": "Pp",
    "freq": "d",
    "decimals": 2,
-   "value": 0.99,
-   "delta": 0.09,
+   "value": 1.01,
+   "delta": 0.12,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-11",
+   "date": "2026-12-14",
    "signal": "ok",
    "hint": "Aufschlag guter Unternehmensanleihen, steigt bei Stress.",
    "why": "Aufschlag guter Unternehmensanleihen.",
    "series": [
-    0.77,
     0.77,
     0.77,
     0.79,
@@ -856,7 +855,8 @@
     0.95,
     0.95,
     0.97,
-    0.99
+    0.99,
+    1.01
    ]
   },
   {
@@ -1022,16 +1022,15 @@
    "unit": "",
    "freq": "d",
    "decimals": 1,
-   "value": 24.61,
-   "delta": 5.31,
+   "value": 25.4,
+   "delta": 6.1,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "warn",
    "hint": "Über 20 nervöser Markt, über 30 Stress.",
    "why": "Erwartete Schwankung des S&P 500.",
    "series": [
-    14.21,
     15.18,
     15.67,
     14.87,
@@ -1090,7 +1089,8 @@
     20.73,
     26.23,
     23.25,
-    24.61
+    24.61,
+    25.4
    ]
   },
   {
@@ -1100,16 +1100,15 @@
    "unit": "",
    "freq": "d",
    "decimals": 4,
-   "value": 1.0741,
-   "delta": -0.0309,
+   "value": 1.0747,
+   "delta": -0.0278,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-15",
+   "date": "2026-12-16",
    "signal": "neutral",
    "hint": "",
    "why": "Steigt der Euro, sinkt der Euro-Wert von US-Aktien.",
    "series": [
-    1.1448,
     1.1382,
     1.1375,
     1.1378,
@@ -1168,7 +1167,8 @@
     1.0892,
     1.0762,
     1.0785,
-    1.0741
+    1.0743,
+    1.0747
    ]
   },
   {
@@ -1178,16 +1178,15 @@
    "unit": "$/Barrel",
    "freq": "d",
    "decimals": 2,
-   "value": 84.49,
-   "delta": -11.8427,
+   "value": 82.16,
+   "delta": -14.2738,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "ok",
    "hint": "Schnell steigende Energiepreise (ab +15 % im Monat) treiben die Inflation und belasten Industrie und Verbraucher.",
    "why": "Referenzpreis für Rohöl in Europa.",
    "series": [
-    100.34,
     99.25,
     103.08,
     106.6,
@@ -1246,7 +1245,8 @@
     89.7,
     90.18,
     84.77,
-    84.49
+    84.78,
+    82.16
    ]
   },
   {
@@ -1256,16 +1256,15 @@
    "unit": "$/Barrel",
    "freq": "d",
    "decimals": 2,
-   "value": 77.4,
-   "delta": -12.6016,
+   "value": 76.36,
+   "delta": -13.776,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "ok",
    "hint": "Schnell steigende Energiepreise (ab +15 % im Monat) treiben die Inflation und belasten Industrie und Verbraucher.",
    "why": "Referenzpreis für Rohöl in den USA.",
    "series": [
-    95.78,
     94.59,
     92.16,
     94.61,
@@ -1324,7 +1323,8 @@
     82.01,
     81.91,
     77.2,
-    77.4
+    77.52,
+    76.36
    ]
   },
   {
@@ -1334,16 +1334,15 @@
    "unit": "€/MWh",
    "freq": "d",
    "decimals": 2,
-   "value": 69.925,
-   "delta": -23.1188,
+   "value": 71.03,
+   "delta": -21.9039,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "ok",
    "hint": "Schnell steigende Energiepreise (ab +15 % im Monat) treiben die Inflation und belasten Industrie und Verbraucher.",
    "why": "Großhandelspreis für Gas in Europa, wichtig für Strompreise und Industrie.",
    "series": [
-    73.253,
     73.34,
     72.01,
     75.106,
@@ -1402,7 +1401,8 @@
     75.954,
     78.141,
     74.666,
-    69.925
+    70.394,
+    71.03
    ]
   },
   {
@@ -1412,16 +1412,15 @@
    "unit": "$/MMBtu",
    "freq": "d",
    "decimals": 2,
-   "value": 3.88,
-   "delta": 20.1238,
+   "value": 3.932,
+   "delta": 21.7337,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "warn",
    "hint": "Schnell steigende Energiepreise (ab +15 % im Monat) treiben die Inflation und belasten Industrie und Verbraucher.",
    "why": "Großhandelspreis für Gas in den USA.",
    "series": [
-    2.836,
     2.965,
     3.023,
     3.297,
@@ -1480,7 +1479,8 @@
     3.648,
     3.974,
     3.971,
-    3.88
+    3.939,
+    3.932
    ]
   },
   {
@@ -1490,16 +1490,15 @@
    "unit": "$/Unze",
    "freq": "d",
    "decimals": 0,
-   "value": 3695.0,
-   "delta": -4.9224,
+   "value": 3695.1001,
+   "delta": -4.9198,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "neutral",
    "hint": "Gold steigt oft bei Unsicherheit und fallenden Realzinsen.",
    "why": "Krisenwährung und Inflationsschutz.",
    "series": [
-    4383.8999,
     4376.3999,
     4318.3999,
     4298.0,
@@ -1558,7 +1557,8 @@
     3801.8,
     3745.8,
     3743.7,
-    3695.0
+    3689.6001,
+    3695.1001
    ]
   },
   {
@@ -1568,16 +1568,15 @@
    "unit": "$/Unze",
    "freq": "d",
    "decimals": 2,
-   "value": 42.055,
-   "delta": -14.2277,
+   "value": 42.315,
+   "delta": -13.6975,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "neutral",
    "hint": "Gold steigt oft bei Unsicherheit und fallenden Realzinsen.",
    "why": "Edel- und Industriemetall.",
    "series": [
-    65.825,
     65.932,
     64.382,
     63.457,
@@ -1636,7 +1635,8 @@
     45.467,
     43.903,
     43.292,
-    42.055
+    41.73,
+    42.315
    ]
   },
   {
@@ -1646,16 +1646,15 @@
    "unit": "$/Pfund",
    "freq": "d",
    "decimals": 2,
-   "value": 5.2765,
-   "delta": -13.2083,
+   "value": 5.2915,
+   "delta": -12.9616,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
-   "date": "2026-12-14",
+   "date": "2026-12-15",
    "signal": "warn",
    "hint": "Kupfer gilt als Konjunkturbarometer: ein starker Rückgang deutet auf schwächere Nachfrage.",
    "why": "Industriemetall, folgt der Weltkonjunktur.",
    "series": [
-    6.6865,
     6.7595,
     6.678,
     6.7185,
@@ -1714,7 +1713,8 @@
     5.5785,
     5.475,
     5.389,
-    5.2765
+    5.235,
+    5.2915
    ]
   }
  ],
