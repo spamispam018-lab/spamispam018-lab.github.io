@@ -1,5 +1,5 @@
 {
- "updated": "2026-12-24T14:10:40.848189+00:00",
+ "updated": "2026-12-25T14:08:04.603426+00:00",
  "items": [
   {
    "id": "DGS10",
@@ -86,16 +86,15 @@
    "unit": "Pp",
    "freq": "d",
    "decimals": 2,
-   "value": 0.17,
-   "delta": -0.12,
+   "value": 0.19,
+   "delta": -0.09,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-23",
+   "date": "2026-12-24",
    "signal": "ok",
    "hint": "Negativ = invertierte Zinskurve, historisch ein Rezessions-Warnsignal.",
    "why": "Abstand zwischen langen und kurzen Zinsen.",
    "series": [
-    0.32,
     0.37,
     0.41,
     0.46,
@@ -154,7 +153,8 @@
     0.17,
     0.16,
     0.17,
-    0.17
+    0.17,
+    0.19
    ]
   },
   {
@@ -710,16 +710,15 @@
    "unit": "Pp",
    "freq": "d",
    "decimals": 2,
-   "value": 3.58,
-   "delta": -0.18,
+   "value": 3.55,
+   "delta": -0.08,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "signal": "ok",
    "hint": "Steigende Aufschläge zeigen Kreditstress, oft vor Kursverlusten.",
    "why": "Risikoaufschlag riskanter Unternehmensanleihen.",
    "series": [
-    3.12,
     3.24,
     3.1,
     3.12,
@@ -778,7 +777,8 @@
     3.71,
     3.65,
     3.57,
-    3.58
+    3.58,
+    3.55
    ]
   },
   {
@@ -788,16 +788,15 @@
    "unit": "Pp",
    "freq": "d",
    "decimals": 2,
-   "value": 0.97,
+   "value": 0.96,
    "delta": -0.01,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-22",
+   "date": "2026-12-23",
    "signal": "ok",
    "hint": "Aufschlag guter Unternehmensanleihen, steigt bei Stress.",
    "why": "Aufschlag guter Unternehmensanleihen.",
    "series": [
-    0.84,
     0.86,
     0.85,
     0.84,
@@ -856,7 +855,8 @@
     0.99,
     0.97,
     0.96,
-    0.97
+    0.97,
+    0.96
    ]
   },
   {
@@ -1022,8 +1022,8 @@
    "unit": "",
    "freq": "d",
    "decimals": 1,
-   "value": 15.45,
-   "delta": -10.91,
+   "value": 14.82,
+   "delta": -11.54,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
    "date": "2026-12-24",
@@ -1090,7 +1090,7 @@
     17.0,
     17.35,
     15.68,
-    15.45
+    14.82
    ]
   },
   {
@@ -1100,16 +1100,15 @@
    "unit": "",
    "freq": "d",
    "decimals": 4,
-   "value": 1.0707,
-   "delta": -0.0201,
+   "value": 1.0716,
+   "delta": -0.0246,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": null,
-   "date": "2026-12-24",
+   "date": "2026-12-25",
    "signal": "neutral",
    "hint": "",
    "why": "Steigt der Euro, sinkt der Euro-Wert von US-Aktien.",
    "series": [
-    1.125,
     1.1255,
     1.1217,
     1.1254,
@@ -1168,7 +1167,8 @@
     1.0681,
     1.0707,
     1.0703,
-    1.0707
+    1.0675,
+    1.0716
    ]
   },
   {
@@ -1178,8 +1178,8 @@
    "unit": "$/Barrel",
    "freq": "d",
    "decimals": 2,
-   "value": 87.8,
-   "delta": -3.9387,
+   "value": 90.8,
+   "delta": -0.6565,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1246,7 +1246,7 @@
     90.61,
     93.9,
     90.65,
-    87.8
+    90.8
    ]
   },
   {
@@ -1256,8 +1256,8 @@
    "unit": "$/Barrel",
    "freq": "d",
    "decimals": 2,
-   "value": 80.61,
-   "delta": -1.755,
+   "value": 80.93,
+   "delta": -1.365,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1324,7 +1324,7 @@
     81.94,
     84.34,
     81.29,
-    80.61
+    80.93
    ]
   },
   {
@@ -1334,8 +1334,8 @@
    "unit": "€/MWh",
    "freq": "d",
    "decimals": 2,
-   "value": 63.82,
-   "delta": -30.38,
+   "value": 63.84,
+   "delta": -30.3581,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1402,7 +1402,7 @@
     68.42,
     70.093,
     66.506,
-    63.82
+    63.84
    ]
   },
   {
@@ -1412,8 +1412,8 @@
    "unit": "$/MMBtu",
    "freq": "d",
    "decimals": 2,
-   "value": 3.111,
-   "delta": -6.3798,
+   "value": 3.444,
+   "delta": 3.6413,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1480,7 +1480,7 @@
     3.499,
     3.579,
     3.543,
-    3.111
+    3.444
    ]
   },
   {
@@ -1490,8 +1490,8 @@
    "unit": "$/Unze",
    "freq": "d",
    "decimals": 0,
-   "value": 3653.8999,
-   "delta": 2.5829,
+   "value": 3646.7,
+   "delta": 2.3808,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1558,7 +1558,7 @@
     3635.8999,
     3607.3,
     3618.6001,
-    3653.8999
+    3646.7
    ]
   },
   {
@@ -1568,8 +1568,8 @@
    "unit": "$/Unze",
    "freq": "d",
    "decimals": 2,
-   "value": 42.75,
-   "delta": 4.8822,
+   "value": 42.424,
+   "delta": 4.0824,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1636,7 +1636,7 @@
     41.925,
     40.977,
     41.461,
-    42.75
+    42.424
    ]
   },
   {
@@ -1646,8 +1646,8 @@
    "unit": "$/Pfund",
    "freq": "d",
    "decimals": 2,
-   "value": 5.5305,
-   "delta": 3.1329,
+   "value": 5.455,
+   "delta": 1.7249,
    "deltaLabel": "ggü. 1 Monat",
    "deltaUnit": "%",
    "date": "2026-12-24",
@@ -1714,7 +1714,7 @@
     5.416,
     5.3885,
     5.411,
-    5.5305
+    5.455
    ]
   }
  ],
