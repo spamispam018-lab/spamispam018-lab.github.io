@@ -1,3263 +1,3299 @@
 {
-  "updatedAt": "2026-12-29T23:49:40.986465+00:00",
-  "asOf": "2026-12-28",
+  "updatedAt": "2026-12-30T23:51:09.083107+00:00",
+  "asOf": "2026-12-29",
   "modelVersion": 2,
   "horizonDays": 21,
-  "n": 639,
+  "n": 648,
   "excludedStale": [
-    "ABBN.SW",
     "AES",
-    "ENEL.MI",
-    "ISP.MI",
-    "NESN.SW",
-    "NOVN.SW",
-    "NOVO-B.CO",
-    "RACE.MI",
-    "STLAM.MI",
-    "TECH",
-    "WNRG.DE"
+    "TECH"
   ],
   "oos": {
     "model": {
-      "n_dates": 45,
-      "mean_ic": -0.014319760640427587,
-      "ic_std": 0.16261683211756767,
-      "ir": -0.08805829294519019,
-      "pct_pos": 0.5111111111111111,
-      "mean_spread": 0.007405803419103519,
-      "mean_top": 0.006741733580246429,
-      "mean_bottom": -0.0006640698388570886,
-      "avg_n": 648.3111111111111
+      "n_dates": 46,
+      "mean_ic": -0.010059487405259818,
+      "ic_std": 0.1616304208698649,
+      "ir": -0.06223758715173496,
+      "pct_pos": 0.5217391304347826,
+      "mean_spread": 0.006817594413694006,
+      "mean_top": 0.007169991925550351,
+      "mean_bottom": 0.00035239751185634676,
+      "avg_n": 648.304347826087
     },
     "ret_21d": {
-      "n_dates": 45,
-      "mean_ic": -0.005618630728994674,
-      "ic_std": 0.1615851838567568,
-      "ir": -0.03477194254378866,
-      "pct_pos": 0.4222222222222222,
-      "mean_spread": -0.002590133648722468,
-      "mean_top": 0.0063086484850298245,
-      "mean_bottom": 0.008898782133752293,
-      "avg_n": 648.3111111111111
+      "n_dates": 46,
+      "mean_ic": -0.010455963401994303,
+      "ic_std": 0.16311328797595803,
+      "ir": -0.06410246235447999,
+      "pct_pos": 0.41304347826086957,
+      "mean_spread": -0.0041321266555667015,
+      "mean_top": 0.005856225573591093,
+      "mean_bottom": 0.009988352229157796,
+      "avg_n": 648.304347826087
     },
     "ret_63d": {
-      "n_dates": 45,
-      "mean_ic": -0.04295412682705887,
-      "ic_std": 0.15970597935078523,
-      "ir": -0.26895753685409945,
-      "pct_pos": 0.35555555555555557,
-      "mean_spread": -0.004576518982895477,
-      "mean_top": 0.004531774839380538,
-      "mean_bottom": 0.009108293822276016,
-      "avg_n": 648.3111111111111
+      "n_dates": 46,
+      "mean_ic": -0.044616739932439156,
+      "ic_std": 0.1583235826764182,
+      "ir": -0.2818072909809455,
+      "pct_pos": 0.34782608695652173,
+      "mean_spread": -0.005261093598691499,
+      "mean_top": 0.004204753965140224,
+      "mean_bottom": 0.009465847563831726,
+      "avg_n": 648.304347826087
     },
     "mom_12_1": {
-      "n_dates": 45,
-      "mean_ic": 2.39480024621461e-05,
-      "ic_std": 0.2212978169277867,
-      "ir": 0.00010821617128722398,
-      "pct_pos": 0.5555555555555556,
-      "mean_spread": 0.008859936262995955,
-      "mean_top": 0.008052282460138458,
-      "mean_bottom": -0.0008076538028574997,
-      "avg_n": 646.8222222222222
+      "n_dates": 46,
+      "mean_ic": 0.0041654641183156175,
+      "ic_std": 0.22062057970721208,
+      "ir": 0.018880668901530624,
+      "pct_pos": 0.5652173913043478,
+      "mean_spread": 0.010806082678927865,
+      "mean_top": 0.009602797334165853,
+      "mean_bottom": -0.001203285344762016,
+      "avg_n": 646.804347826087
     }
   },
   "scores": {
-    "APP": {
-      "score": 0.054264,
+    "SNDK": {
+      "score": 0.241395,
       "rank": 1,
       "percentile": 1.0
     },
-    "COHR": {
-      "score": 0.046057,
+    "MU": {
+      "score": 0.211929,
       "rank": 2,
-      "percentile": 0.9984
+      "percentile": 0.9985
     },
-    "CHTR": {
-      "score": 0.045217,
+    "LITE": {
+      "score": 0.20215,
       "rank": 3,
       "percentile": 0.9969
     },
-    "GEN": {
-      "score": 0.044442,
+    "APP": {
+      "score": 0.202071,
       "rank": 4,
-      "percentile": 0.9953
+      "percentile": 0.9954
     },
-    "MPWR": {
-      "score": 0.039905,
+    "COHR": {
+      "score": 0.199953,
       "rank": 5,
-      "percentile": 0.9937
-    },
-    "PANW": {
-      "score": 0.03988,
-      "rank": 6,
-      "percentile": 0.9922
-    },
-    "FTNT": {
-      "score": 0.039552,
-      "rank": 7,
-      "percentile": 0.9906
-    },
-    "CDW": {
-      "score": 0.038055,
-      "rank": 8,
-      "percentile": 0.989
-    },
-    "NTAP": {
-      "score": 0.035174,
-      "rank": 9,
-      "percentile": 0.9875
-    },
-    "VST": {
-      "score": 0.034698,
-      "rank": 10,
-      "percentile": 0.9859
-    },
-    "ANET": {
-      "score": 0.034533,
-      "rank": 11,
-      "percentile": 0.9844
-    },
-    "AMD": {
-      "score": 0.034173,
-      "rank": 12,
-      "percentile": 0.9828
-    },
-    "P": {
-      "score": 0.032847,
-      "rank": 13,
-      "percentile": 0.9812
-    },
-    "SNDK": {
-      "score": 0.032186,
-      "rank": 14,
-      "percentile": 0.9797
-    },
-    "LITE": {
-      "score": 0.031743,
-      "rank": 15,
-      "percentile": 0.9781
-    },
-    "AIXA.DE": {
-      "score": 0.031034,
-      "rank": 16,
-      "percentile": 0.9765
-    },
-    "MU": {
-      "score": 0.030347,
-      "rank": 17,
-      "percentile": 0.975
-    },
-    "AKAM": {
-      "score": 0.03013,
-      "rank": 18,
-      "percentile": 0.9734
-    },
-    "WAF.DE": {
-      "score": 0.029881,
-      "rank": 19,
-      "percentile": 0.9718
-    },
-    "ADI": {
-      "score": 0.029254,
-      "rank": 20,
-      "percentile": 0.9703
-    },
-    "BE": {
-      "score": 0.028262,
-      "rank": 21,
-      "percentile": 0.9687
-    },
-    "STX": {
-      "score": 0.028258,
-      "rank": 22,
-      "percentile": 0.9671
-    },
-    "CRWD": {
-      "score": 0.028219,
-      "rank": 23,
-      "percentile": 0.9656
-    },
-    "GNRC": {
-      "score": 0.028186,
-      "rank": 24,
-      "percentile": 0.964
-    },
-    "ON": {
-      "score": 0.028051,
-      "rank": 25,
-      "percentile": 0.9624
-    },
-    "DELL": {
-      "score": 0.02788,
-      "rank": 26,
-      "percentile": 0.9609
-    },
-    "ORCL": {
-      "score": 0.02782,
-      "rank": 27,
-      "percentile": 0.9593
-    },
-    "ILMN": {
-      "score": 0.025388,
-      "rank": 28,
-      "percentile": 0.9577
-    },
-    "RDDT": {
-      "score": 0.025224,
-      "rank": 29,
-      "percentile": 0.9562
-    },
-    "NRG": {
-      "score": 0.024986,
-      "rank": 30,
-      "percentile": 0.9546
-    },
-    "DDOG": {
-      "score": 0.024979,
-      "rank": 31,
-      "percentile": 0.9531
-    },
-    "PWR": {
-      "score": 0.024916,
-      "rank": 32,
-      "percentile": 0.9515
-    },
-    "MRVL": {
-      "score": 0.024767,
-      "rank": 33,
-      "percentile": 0.9499
-    },
-    "FIX": {
-      "score": 0.024602,
-      "rank": 34,
-      "percentile": 0.9484
-    },
-    "TER": {
-      "score": 0.024395,
-      "rank": 35,
-      "percentile": 0.9468
+      "percentile": 0.9938
     },
     "CIEN": {
-      "score": 0.023609,
-      "rank": 36,
-      "percentile": 0.9452
+      "score": 0.195124,
+      "rank": 6,
+      "percentile": 0.9923
     },
-    "HPE": {
-      "score": 0.023601,
-      "rank": 37,
-      "percentile": 0.9437
+    "VST": {
+      "score": 0.192948,
+      "rank": 7,
+      "percentile": 0.9907
     },
-    "SMCI": {
-      "score": 0.02327,
-      "rank": 38,
-      "percentile": 0.9421
+    "MRVL": {
+      "score": 0.188104,
+      "rank": 8,
+      "percentile": 0.9892
     },
-    "WDC": {
-      "score": 0.023216,
-      "rank": 39,
-      "percentile": 0.9405
+    "AMD": {
+      "score": 0.184408,
+      "rank": 9,
+      "percentile": 0.9877
     },
-    "GEV": {
-      "score": 0.022388,
-      "rank": 40,
-      "percentile": 0.939
+    "ON": {
+      "score": 0.183468,
+      "rank": 10,
+      "percentile": 0.9861
     },
-    "JEN.DE": {
-      "score": 0.022326,
-      "rank": 41,
-      "percentile": 0.9374
+    "DELL": {
+      "score": 0.17847,
+      "rank": 11,
+      "percentile": 0.9846
     },
-    "FICO": {
-      "score": 0.022245,
-      "rank": 42,
-      "percentile": 0.9358
+    "MPWR": {
+      "score": 0.17794,
+      "rank": 12,
+      "percentile": 0.983
     },
-    "COIN": {
-      "score": 0.022042,
-      "rank": 43,
-      "percentile": 0.9343
+    "ADI": {
+      "score": 0.177114,
+      "rank": 13,
+      "percentile": 0.9815
     },
-    "KLAC": {
-      "score": 0.021471,
-      "rank": 44,
-      "percentile": 0.9327
-    },
-    "AXON": {
-      "score": 0.020491,
-      "rank": 45,
-      "percentile": 0.9311
-    },
-    "FIS": {
-      "score": 0.020015,
-      "rank": 46,
-      "percentile": 0.9296
-    },
-    "VRT": {
-      "score": 0.019607,
-      "rank": 47,
-      "percentile": 0.928
-    },
-    "1211.HK": {
-      "score": 0.019407,
-      "rank": 48,
-      "percentile": 0.9264
-    },
-    "AVGO": {
-      "score": 0.018714,
-      "rank": 49,
-      "percentile": 0.9249
-    },
-    "FCX": {
-      "score": 0.018429,
-      "rank": 50,
-      "percentile": 0.9233
-    },
-    "EU": {
-      "score": 0.018333,
-      "rank": 51,
-      "percentile": 0.9218
-    },
-    "FLEX": {
-      "score": 0.018311,
-      "rank": 52,
-      "percentile": 0.9202
-    },
-    "GLW": {
-      "score": 0.018086,
-      "rank": 53,
-      "percentile": 0.9186
+    "ORCL": {
+      "score": 0.175051,
+      "rank": 14,
+      "percentile": 0.9799
     },
     "NVDA": {
-      "score": 0.017886,
-      "rank": 54,
-      "percentile": 0.9171
+      "score": 0.16872,
+      "rank": 15,
+      "percentile": 0.9784
     },
-    "CCL": {
-      "score": 0.017545,
-      "rank": 55,
-      "percentile": 0.9155
-    },
-    "BAYN.DE": {
-      "score": 0.016894,
-      "rank": 56,
-      "percentile": 0.9139
-    },
-    "NBIS": {
-      "score": 0.016711,
-      "rank": 57,
-      "percentile": 0.9124
-    },
-    "CTVA": {
-      "score": 0.016549,
-      "rank": 58,
-      "percentile": 0.9108
-    },
-    "NOW": {
-      "score": 0.016398,
-      "rank": 59,
-      "percentile": 0.9092
-    },
-    "ALB": {
-      "score": 0.016148,
-      "rank": 60,
-      "percentile": 0.9077
+    "NTAP": {
+      "score": 0.166484,
+      "rank": 16,
+      "percentile": 0.9769
     },
     "HOOD": {
-      "score": 0.015781,
-      "rank": 61,
-      "percentile": 0.9061
+      "score": 0.165059,
+      "rank": 17,
+      "percentile": 0.9753
     },
-    "ASML.AS": {
-      "score": 0.015298,
-      "rank": 62,
-      "percentile": 0.9045
+    "BE": {
+      "score": 0.15795,
+      "rank": 18,
+      "percentile": 0.9738
     },
-    "AMAT": {
-      "score": 0.014842,
-      "rank": 63,
-      "percentile": 0.903
+    "COIN": {
+      "score": 0.152345,
+      "rank": 19,
+      "percentile": 0.9722
     },
-    "ETN": {
-      "score": 0.014685,
-      "rank": 64,
-      "percentile": 0.9014
+    "P": {
+      "score": 0.148664,
+      "rank": 20,
+      "percentile": 0.9707
     },
-    "SNPS": {
-      "score": 0.014314,
-      "rank": 65,
-      "percentile": 0.8998
-    },
-    "NXPI": {
-      "score": 0.014115,
-      "rank": 66,
-      "percentile": 0.8983
-    },
-    "A": {
-      "score": 0.01409,
-      "rank": 67,
-      "percentile": 0.8967
+    "FIX": {
+      "score": 0.148338,
+      "rank": 21,
+      "percentile": 0.9691
     },
     "INTC": {
-      "score": 0.013951,
-      "rank": 68,
-      "percentile": 0.8951
-    },
-    "T": {
-      "score": 0.01384,
-      "rank": 69,
-      "percentile": 0.8936
-    },
-    "LYB": {
-      "score": 0.013821,
-      "rank": 70,
-      "percentile": 0.892
-    },
-    "CAT": {
-      "score": 0.013819,
-      "rank": 71,
-      "percentile": 0.8905
-    },
-    "BFSA.DE": {
-      "score": 0.01372,
-      "rank": 72,
-      "percentile": 0.8881
-    },
-    "LDOS": {
-      "score": 0.01372,
-      "rank": 72,
-      "percentile": 0.8881
-    },
-    "TDY": {
-      "score": 0.0136,
-      "rank": 74,
-      "percentile": 0.8858
-    },
-    "MGM": {
-      "score": 0.013408,
-      "rank": 75,
-      "percentile": 0.8842
-    },
-    "LRCX": {
-      "score": 0.013374,
-      "rank": 76,
-      "percentile": 0.8826
-    },
-    "CHRW": {
-      "score": 0.013167,
-      "rank": 77,
-      "percentile": 0.8811
-    },
-    "MOS": {
-      "score": 0.013097,
-      "rank": 78,
-      "percentile": 0.8795
-    },
-    "EQIX": {
-      "score": 0.012679,
-      "rank": 79,
-      "percentile": 0.8779
-    },
-    "MRNA": {
-      "score": 0.012517,
-      "rank": 80,
-      "percentile": 0.8764
-    },
-    "JBL": {
-      "score": 0.012297,
-      "rank": 81,
-      "percentile": 0.8748
-    },
-    "DG": {
-      "score": 0.012187,
-      "rank": 82,
-      "percentile": 0.8732
-    },
-    "PTC": {
-      "score": 0.011818,
-      "rank": 83,
-      "percentile": 0.8717
-    },
-    "KGX.DE": {
-      "score": 0.011779,
-      "rank": 84,
-      "percentile": 0.8701
-    },
-    "DLR": {
-      "score": 0.011725,
-      "rank": 85,
-      "percentile": 0.8685
-    },
-    "BSX": {
-      "score": 0.011591,
-      "rank": 86,
-      "percentile": 0.867
-    },
-    "CBRE": {
-      "score": 0.011537,
-      "rank": 87,
-      "percentile": 0.8654
-    },
-    "IR": {
-      "score": 0.011477,
-      "rank": 88,
-      "percentile": 0.8638
-    },
-    "EMR": {
-      "score": 0.011322,
-      "rank": 89,
-      "percentile": 0.8623
-    },
-    "AT1.DE": {
-      "score": 0.01121,
-      "rank": 90,
-      "percentile": 0.8607
-    },
-    "GE": {
-      "score": 0.011171,
-      "rank": 91,
-      "percentile": 0.8592
-    },
-    "IBM": {
-      "score": 0.011006,
-      "rank": 92,
-      "percentile": 0.8576
-    },
-    "ODFL": {
-      "score": 0.01086,
-      "rank": 93,
-      "percentile": 0.856
-    },
-    "TXN": {
-      "score": 0.010696,
-      "rank": 94,
-      "percentile": 0.8545
-    },
-    "UAL": {
-      "score": 0.010441,
-      "rank": 95,
-      "percentile": 0.8529
-    },
-    "TMUS": {
-      "score": 0.010287,
-      "rank": 96,
-      "percentile": 0.8513
-    },
-    "URI": {
-      "score": 0.010241,
-      "rank": 97,
-      "percentile": 0.8498
-    },
-    "KKR": {
-      "score": 0.01023,
-      "rank": 98,
-      "percentile": 0.8482
-    },
-    "CSCO": {
-      "score": 0.010183,
-      "rank": 99,
-      "percentile": 0.8466
-    },
-    "TXT": {
-      "score": 0.010104,
-      "rank": 100,
-      "percentile": 0.8451
-    },
-    "SAF.PA": {
-      "score": 0.010061,
-      "rank": 101,
-      "percentile": 0.8435
-    },
-    "CRL": {
-      "score": 0.010003,
-      "rank": 102,
-      "percentile": 0.8419
-    },
-    "IFX.DE": {
-      "score": 0.009967,
-      "rank": 103,
-      "percentile": 0.8404
-    },
-    "HUM": {
-      "score": 0.009918,
-      "rank": 104,
-      "percentile": 0.8388
-    },
-    "ARES": {
-      "score": 0.009833,
-      "rank": 105,
-      "percentile": 0.8372
-    },
-    "IVZ": {
-      "score": 0.009754,
-      "rank": 106,
-      "percentile": 0.8357
-    },
-    "IRM": {
-      "score": 0.009718,
-      "rank": 107,
-      "percentile": 0.8341
-    },
-    "NCLH": {
-      "score": 0.009707,
-      "rank": 108,
-      "percentile": 0.8326
-    },
-    "TUI1.DE": {
-      "score": 0.009588,
-      "rank": 109,
-      "percentile": 0.831
-    },
-    "EME": {
-      "score": 0.009583,
-      "rank": 110,
-      "percentile": 0.8294
-    },
-    "IBKR": {
-      "score": 0.009528,
-      "rank": 111,
-      "percentile": 0.8279
-    },
-    "DASH": {
-      "score": 0.009443,
-      "rank": 112,
-      "percentile": 0.8263
-    },
-    "TRGP": {
-      "score": 0.009396,
-      "rank": 113,
-      "percentile": 0.8247
-    },
-    "AME": {
-      "score": 0.00939,
-      "rank": 114,
-      "percentile": 0.8232
-    },
-    "LXS.DE": {
-      "score": 0.009354,
-      "rank": 115,
-      "percentile": 0.8216
-    },
-    "PH": {
-      "score": 0.009246,
-      "rank": 116,
-      "percentile": 0.82
-    },
-    "F": {
-      "score": 0.009164,
-      "rank": 117,
-      "percentile": 0.8185
-    },
-    "DAL": {
-      "score": 0.009163,
-      "rank": 118,
-      "percentile": 0.8169
-    },
-    "DHR": {
-      "score": 0.009093,
-      "rank": 119,
-      "percentile": 0.8153
-    },
-    "ROK": {
-      "score": 0.009087,
-      "rank": 120,
-      "percentile": 0.8138
-    },
-    "MKC": {
-      "score": 0.008973,
-      "rank": 121,
-      "percentile": 0.8122
-    },
-    "FDXF": {
-      "score": 0.008962,
-      "rank": 122,
-      "percentile": 0.8106
-    },
-    "WMB": {
-      "score": 0.008945,
-      "rank": 123,
-      "percentile": 0.8091
-    },
-    "Q": {
-      "score": 0.008918,
-      "rank": 124,
-      "percentile": 0.8075
-    },
-    "APO": {
-      "score": 0.008896,
-      "rank": 125,
-      "percentile": 0.8059
-    },
-    "APH": {
-      "score": 0.008718,
-      "rank": 126,
-      "percentile": 0.8044
-    },
-    "NEM.DE": {
-      "score": 0.008672,
-      "rank": 127,
-      "percentile": 0.8028
-    },
-    "LII": {
-      "score": 0.008671,
-      "rank": 128,
-      "percentile": 0.8013
-    },
-    "VTR": {
-      "score": 0.008657,
-      "rank": 129,
-      "percentile": 0.7997
-    },
-    "JBHT": {
-      "score": 0.008599,
-      "rank": 130,
-      "percentile": 0.7981
-    },
-    "HAG.DE": {
-      "score": 0.008593,
-      "rank": 131,
-      "percentile": 0.7966
-    },
-    "ECHO": {
-      "score": 0.008589,
-      "rank": 132,
-      "percentile": 0.795
-    },
-    "QCOM": {
-      "score": 0.008564,
-      "rank": 133,
-      "percentile": 0.7934
-    },
-    "FFIV": {
-      "score": 0.008459,
-      "rank": 134,
-      "percentile": 0.7919
-    },
-    "WAB": {
-      "score": 0.00841,
-      "rank": 135,
-      "percentile": 0.7903
-    },
-    "TEL": {
-      "score": 0.008405,
-      "rank": 136,
-      "percentile": 0.7887
-    },
-    "ASM.AS": {
-      "score": 0.008341,
-      "rank": 137,
-      "percentile": 0.7872
-    },
-    "CEG": {
-      "score": 0.008275,
-      "rank": 138,
-      "percentile": 0.7856
-    },
-    "BC8.DE": {
-      "score": 0.008272,
-      "rank": 139,
-      "percentile": 0.784
-    },
-    "RVTY": {
-      "score": 0.008083,
-      "rank": 140,
-      "percentile": 0.7825
-    },
-    "SBAC": {
-      "score": 0.008081,
-      "rank": 141,
-      "percentile": 0.7809
-    },
-    "GOOG": {
-      "score": 0.008067,
-      "rank": 142,
-      "percentile": 0.7793
-    },
-    "HUBB": {
-      "score": 0.008041,
-      "rank": 143,
-      "percentile": 0.7778
-    },
-    "SU.PA": {
-      "score": 0.008034,
-      "rank": 144,
-      "percentile": 0.7762
-    },
-    "STM.DE": {
-      "score": 0.008014,
-      "rank": 145,
-      "percentile": 0.7746
-    },
-    "TKA.DE": {
-      "score": 0.008006,
-      "rank": 146,
-      "percentile": 0.7731
+      "score": 0.145434,
+      "rank": 22,
+      "percentile": 0.9676
+    },
+    "NBIS": {
+      "score": 0.145362,
+      "rank": 23,
+      "percentile": 0.966
+    },
+    "ANET": {
+      "score": 0.141098,
+      "rank": 24,
+      "percentile": 0.9645
+    },
+    "EU": {
+      "score": 0.140355,
+      "rank": 25,
+      "percentile": 0.963
+    },
+    "GLW": {
+      "score": 0.137381,
+      "rank": 26,
+      "percentile": 0.9614
+    },
+    "HPE": {
+      "score": 0.128358,
+      "rank": 27,
+      "percentile": 0.9599
+    },
+    "PANW": {
+      "score": 0.127399,
+      "rank": 28,
+      "percentile": 0.9583
+    },
+    "RDDT": {
+      "score": 0.123744,
+      "rank": 29,
+      "percentile": 0.9568
+    },
+    "WDC": {
+      "score": 0.12368,
+      "rank": 30,
+      "percentile": 0.9552
+    },
+    "AVGO": {
+      "score": 0.117552,
+      "rank": 31,
+      "percentile": 0.9537
+    },
+    "WAF.DE": {
+      "score": 0.117542,
+      "rank": 32,
+      "percentile": 0.9522
+    },
+    "TER": {
+      "score": 0.116891,
+      "rank": 33,
+      "percentile": 0.9506
+    },
+    "DDOG": {
+      "score": 0.116243,
+      "rank": 34,
+      "percentile": 0.9491
+    },
+    "VRT": {
+      "score": 0.115433,
+      "rank": 35,
+      "percentile": 0.9475
+    },
+    "STX": {
+      "score": 0.114357,
+      "rank": 36,
+      "percentile": 0.946
+    },
+    "KLAC": {
+      "score": 0.112424,
+      "rank": 37,
+      "percentile": 0.9444
+    },
+    "GNRC": {
+      "score": 0.112367,
+      "rank": 38,
+      "percentile": 0.9429
     },
     "FSLR": {
-      "score": 0.007995,
-      "rank": 147,
-      "percentile": 0.7715
+      "score": 0.112124,
+      "rank": 39,
+      "percentile": 0.9414
     },
-    "NEM": {
-      "score": 0.00793,
-      "rank": 148,
-      "percentile": 0.77
+    "PTC": {
+      "score": 0.108091,
+      "rank": 40,
+      "percentile": 0.9398
     },
-    "BMW.DE": {
-      "score": 0.00792,
-      "rank": 149,
-      "percentile": 0.7684
+    "ILMN": {
+      "score": 0.107702,
+      "rank": 41,
+      "percentile": 0.9383
     },
-    "FANG": {
-      "score": 0.007873,
-      "rank": 150,
-      "percentile": 0.7668
+    "Q": {
+      "score": 0.105999,
+      "rank": 42,
+      "percentile": 0.9367
     },
-    "NUE": {
-      "score": 0.007865,
-      "rank": 151,
-      "percentile": 0.7653
+    "AXON": {
+      "score": 0.105754,
+      "rank": 43,
+      "percentile": 0.9352
     },
-    "TGT": {
-      "score": 0.00786,
-      "rank": 152,
-      "percentile": 0.7637
+    "PWR": {
+      "score": 0.104744,
+      "rank": 44,
+      "percentile": 0.9336
     },
-    "META": {
-      "score": 0.00783,
-      "rank": 153,
-      "percentile": 0.7621
+    "FCX": {
+      "score": 0.104637,
+      "rank": 45,
+      "percentile": 0.9321
     },
-    "LMT": {
-      "score": 0.007758,
-      "rank": 154,
-      "percentile": 0.7606
+    "FIS": {
+      "score": 0.102612,
+      "rank": 46,
+      "percentile": 0.9306
     },
-    "CMI": {
-      "score": 0.007746,
-      "rank": 155,
-      "percentile": 0.759
+    "NXPI": {
+      "score": 0.101957,
+      "rank": 47,
+      "percentile": 0.929
     },
-    "VLO": {
-      "score": 0.007687,
-      "rank": 156,
-      "percentile": 0.7574
-    },
-    "TSLA": {
-      "score": 0.007681,
-      "rank": 157,
-      "percentile": 0.7559
-    },
-    "INCY": {
-      "score": 0.007678,
-      "rank": 158,
-      "percentile": 0.7543
-    },
-    "RDC.DE": {
-      "score": 0.007672,
-      "rank": 159,
-      "percentile": 0.7527
-    },
-    "CVNA": {
-      "score": 0.00765,
-      "rank": 160,
-      "percentile": 0.7512
-    },
-    "PLTR": {
-      "score": 0.007601,
-      "rank": 161,
-      "percentile": 0.7496
-    },
-    "GOOGL": {
-      "score": 0.007576,
-      "rank": 162,
-      "percentile": 0.748
-    },
-    "HONA": {
-      "score": 0.007573,
-      "rank": 163,
-      "percentile": 0.7465
-    },
-    "ZBRA": {
-      "score": 0.007556,
-      "rank": 164,
-      "percentile": 0.7449
-    },
-    "TPL": {
-      "score": 0.007511,
-      "rank": 165,
-      "percentile": 0.7433
-    },
-    "DD": {
-      "score": 0.007509,
-      "rank": 166,
-      "percentile": 0.7418
-    },
-    "REGN": {
-      "score": 0.007402,
-      "rank": 167,
-      "percentile": 0.7402
-    },
-    "GS": {
-      "score": 0.007374,
-      "rank": 168,
-      "percentile": 0.7387
-    },
-    "VOW3.DE": {
-      "score": 0.007372,
-      "rank": 169,
-      "percentile": 0.7371
-    },
-    "XYL": {
-      "score": 0.007243,
-      "rank": 170,
-      "percentile": 0.7355
-    },
-    "QQQ": {
-      "score": 0.007207,
-      "rank": 171,
-      "percentile": 0.734
-    },
-    "MPC": {
-      "score": 0.007193,
-      "rank": 172,
-      "percentile": 0.7324
-    },
-    "EQT": {
-      "score": 0.007171,
-      "rank": 173,
-      "percentile": 0.7308
-    },
-    "BKR": {
-      "score": 0.007132,
-      "rank": 174,
-      "percentile": 0.7293
-    },
-    "MLM": {
-      "score": 0.007054,
-      "rank": 175,
-      "percentile": 0.7277
-    },
-    "MTX.DE": {
-      "score": 0.006839,
-      "rank": 176,
-      "percentile": 0.7261
-    },
-    "TT": {
-      "score": 0.006815,
-      "rank": 177,
-      "percentile": 0.7246
+    "GEV": {
+      "score": 0.101923,
+      "rank": 48,
+      "percentile": 0.9275
     },
     "MCHP": {
-      "score": 0.006798,
-      "rank": 178,
-      "percentile": 0.723
+      "score": 0.100754,
+      "rank": 49,
+      "percentile": 0.9259
     },
-    "BA": {
-      "score": 0.006783,
-      "rank": 179,
-      "percentile": 0.7214
+    "FLEX": {
+      "score": 0.09974,
+      "rank": 50,
+      "percentile": 0.9244
     },
-    "NFLX": {
-      "score": 0.006751,
-      "rank": 180,
-      "percentile": 0.7199
+    "TSLA": {
+      "score": 0.097717,
+      "rank": 51,
+      "percentile": 0.9228
     },
-    "JCI": {
-      "score": 0.006723,
-      "rank": 181,
-      "percentile": 0.7183
+    "ALB": {
+      "score": 0.095748,
+      "rank": 52,
+      "percentile": 0.9213
     },
-    "ABNB": {
-      "score": 0.00671,
-      "rank": 182,
-      "percentile": 0.7167
+    "NRG": {
+      "score": 0.09484,
+      "rank": 53,
+      "percentile": 0.9198
     },
-    "AMEM.DE": {
-      "score": 0.0067,
-      "rank": 183,
-      "percentile": 0.7152
+    "SMCI": {
+      "score": 0.093616,
+      "rank": 54,
+      "percentile": 0.9182
     },
-    "VRTX": {
-      "score": 0.006673,
-      "rank": 184,
-      "percentile": 0.7136
+    "CRWD": {
+      "score": 0.091402,
+      "rank": 55,
+      "percentile": 0.9167
     },
-    "BX": {
-      "score": 0.006642,
-      "rank": 185,
-      "percentile": 0.7121
+    "CHTR": {
+      "score": 0.090466,
+      "rank": 56,
+      "percentile": 0.9151
     },
-    "TMO": {
-      "score": 0.006613,
-      "rank": 186,
-      "percentile": 0.7105
+    "QCOM": {
+      "score": 0.089477,
+      "rank": 57,
+      "percentile": 0.9136
     },
-    "ENR.DE": {
-      "score": 0.006611,
-      "rank": 187,
-      "percentile": 0.7089
+    "SNPS": {
+      "score": 0.085992,
+      "rank": 58,
+      "percentile": 0.912
     },
-    "8TRA.DE": {
-      "score": 0.006484,
-      "rank": 188,
-      "percentile": 0.7074
+    "ASML.AS": {
+      "score": 0.085445,
+      "rank": 59,
+      "percentile": 0.9105
     },
-    "ABT": {
-      "score": 0.006462,
-      "rank": 189,
-      "percentile": 0.7058
+    "MGM": {
+      "score": 0.083623,
+      "rank": 60,
+      "percentile": 0.909
     },
-    "APTV": {
-      "score": 0.006436,
-      "rank": 190,
-      "percentile": 0.7042
-    },
-    "EVD.DE": {
-      "score": 0.00638,
-      "rank": 191,
-      "percentile": 0.7027
-    },
-    "CMCSA": {
-      "score": 0.006282,
-      "rank": 192,
-      "percentile": 0.7011
-    },
-    "KEYS": {
-      "score": 0.006266,
-      "rank": 193,
-      "percentile": 0.6995
-    },
-    "DBK.DE": {
-      "score": 0.006146,
-      "rank": 194,
-      "percentile": 0.698
-    },
-    "TMV.DE": {
-      "score": 0.006142,
-      "rank": 195,
-      "percentile": 0.6964
-    },
-    "FRE.DE": {
-      "score": 0.006125,
-      "rank": 196,
-      "percentile": 0.6948
-    },
-    "HWM": {
-      "score": 0.006116,
-      "rank": 197,
-      "percentile": 0.6933
-    },
-    "UTDI.DE": {
-      "score": 0.006095,
-      "rank": 198,
-      "percentile": 0.6917
-    },
-    "OKE": {
-      "score": 0.006019,
-      "rank": 199,
-      "percentile": 0.6901
-    },
-    "MSFT": {
-      "score": 0.00596,
-      "rank": 200,
-      "percentile": 0.6886
-    },
-    "STLD": {
-      "score": 0.005939,
-      "rank": 201,
-      "percentile": 0.687
-    },
-    "CF": {
-      "score": 0.005939,
-      "rank": 202,
-      "percentile": 0.6854
-    },
-    "SW": {
-      "score": 0.00593,
-      "rank": 203,
-      "percentile": 0.6839
-    },
-    "KHC": {
-      "score": 0.005892,
-      "rank": 204,
-      "percentile": 0.6823
-    },
-    "DLTR": {
-      "score": 0.005878,
-      "rank": 205,
-      "percentile": 0.6808
+    "CCL": {
+      "score": 0.081367,
+      "rank": 61,
+      "percentile": 0.9074
     },
     "DXCM": {
-      "score": 0.00584,
-      "rank": 206,
-      "percentile": 0.6792
+      "score": 0.080935,
+      "rank": 62,
+      "percentile": 0.9059
     },
-    "VTRS": {
-      "score": 0.005817,
-      "rank": 207,
-      "percentile": 0.6776
-    },
-    "WYNN": {
-      "score": 0.005795,
-      "rank": 208,
-      "percentile": 0.6761
-    },
-    "TRMB": {
-      "score": 0.005675,
-      "rank": 209,
-      "percentile": 0.6745
-    },
-    "GXI.DE": {
-      "score": 0.005656,
-      "rank": 210,
-      "percentile": 0.6729
-    },
-    "NDX1.DE": {
-      "score": 0.005655,
-      "rank": 211,
-      "percentile": 0.6714
-    },
-    "NDA.DE": {
-      "score": 0.005649,
-      "rank": 212,
-      "percentile": 0.6698
-    },
-    "J": {
-      "score": 0.005601,
-      "rank": 213,
-      "percentile": 0.6682
-    },
-    "CBOE": {
-      "score": 0.005553,
-      "rank": 214,
-      "percentile": 0.6667
-    },
-    "SLB": {
-      "score": 0.0054,
-      "rank": 215,
-      "percentile": 0.6651
-    },
-    "PODD": {
-      "score": 0.005389,
-      "rank": 216,
-      "percentile": 0.6635
-    },
-    "FOXA": {
-      "score": 0.005376,
-      "rank": 217,
-      "percentile": 0.662
-    },
-    "CARR": {
-      "score": 0.005366,
-      "rank": 218,
-      "percentile": 0.6604
-    },
-    "GM": {
-      "score": 0.005364,
-      "rank": 219,
-      "percentile": 0.6588
-    },
-    "SHW": {
-      "score": 0.00531,
-      "rank": 220,
-      "percentile": 0.6573
-    },
-    "WAT": {
-      "score": 0.005293,
-      "rank": 221,
-      "percentile": 0.6557
-    },
-    "P911.DE": {
-      "score": 0.005287,
-      "rank": 222,
-      "percentile": 0.6541
-    },
-    "HCA": {
-      "score": 0.005281,
-      "rank": 223,
-      "percentile": 0.6526
-    },
-    "IU5C.DE": {
-      "score": 0.00528,
-      "rank": 224,
-      "percentile": 0.651
-    },
-    "EXPD": {
-      "score": 0.005181,
-      "rank": 225,
-      "percentile": 0.6495
-    },
-    "RL": {
-      "score": 0.005164,
-      "rank": 226,
-      "percentile": 0.6479
-    },
-    "HPQ": {
-      "score": 0.005145,
-      "rank": 227,
-      "percentile": 0.6463
-    },
-    "IQV": {
-      "score": 0.005129,
-      "rank": 228,
-      "percentile": 0.6448
-    },
-    "SWKS": {
-      "score": 0.005096,
-      "rank": 229,
-      "percentile": 0.6432
-    },
-    "BIIB": {
-      "score": 0.00507,
-      "rank": 230,
-      "percentile": 0.6416
-    },
-    "TKO": {
-      "score": 0.005028,
-      "rank": 231,
-      "percentile": 0.6401
-    },
-    "EOG": {
-      "score": 0.005006,
-      "rank": 232,
-      "percentile": 0.6385
+    "CDW": {
+      "score": 0.080159,
+      "rank": 63,
+      "percentile": 0.9043
     },
     "CNC": {
-      "score": 0.005,
-      "rank": 233,
-      "percentile": 0.6369
-    },
-    "BNP.PA": {
-      "score": 0.004908,
-      "rank": 234,
-      "percentile": 0.6354
-    },
-    "HII": {
-      "score": 0.004864,
-      "rank": 235,
-      "percentile": 0.6338
-    },
-    "AMZN": {
-      "score": 0.004805,
-      "rank": 236,
-      "percentile": 0.6322
-    },
-    "UHS": {
-      "score": 0.004762,
-      "rank": 237,
-      "percentile": 0.6307
-    },
-    "MRK.DE": {
-      "score": 0.004667,
-      "rank": 238,
-      "percentile": 0.6291
-    },
-    "FOX": {
-      "score": 0.004626,
-      "rank": 239,
-      "percentile": 0.6275
-    },
-    "CBK.DE": {
-      "score": 0.004479,
-      "rank": 240,
-      "percentile": 0.626
-    },
-    "LVS": {
-      "score": 0.004446,
-      "rank": 241,
-      "percentile": 0.6244
-    },
-    "PRX.AS": {
-      "score": 0.004296,
-      "rank": 242,
-      "percentile": 0.6228
-    },
-    "ARE": {
-      "score": 0.004283,
-      "rank": 243,
-      "percentile": 0.6213
-    },
-    "COO": {
-      "score": 0.004191,
-      "rank": 244,
-      "percentile": 0.6197
-    },
-    "XDWT.DE": {
-      "score": 0.00414,
-      "rank": 245,
-      "percentile": 0.6182
-    },
-    "HAL": {
-      "score": 0.00407,
-      "rank": 246,
-      "percentile": 0.6166
-    },
-    "PSX": {
-      "score": 0.004024,
-      "rank": 247,
-      "percentile": 0.615
-    },
-    "XYZ": {
-      "score": 0.004006,
-      "rank": 248,
-      "percentile": 0.6135
-    },
-    "CPRT": {
-      "score": 0.003998,
-      "rank": 249,
-      "percentile": 0.6119
-    },
-    "SYY": {
-      "score": 0.003903,
-      "rank": 250,
-      "percentile": 0.6103
-    },
-    "BEN": {
-      "score": 0.003856,
-      "rank": 251,
-      "percentile": 0.6088
-    },
-    "DTG.DE": {
-      "score": 0.003823,
-      "rank": 252,
-      "percentile": 0.6072
-    },
-    "QDVE.DE": {
-      "score": 0.003756,
-      "rank": 253,
-      "percentile": 0.6056
-    },
-    "BMY": {
-      "score": 0.00375,
-      "rank": 254,
-      "percentile": 0.6041
-    },
-    "DVA": {
-      "score": 0.003719,
-      "rank": 255,
-      "percentile": 0.6025
-    },
-    "MMM": {
-      "score": 0.003698,
-      "rank": 256,
-      "percentile": 0.6009
-    },
-    "DOC": {
-      "score": 0.003686,
-      "rank": 257,
-      "percentile": 0.5994
-    },
-    "HSY": {
-      "score": 0.003671,
-      "rank": 258,
-      "percentile": 0.5978
-    },
-    "EVT.DE": {
-      "score": 0.003626,
-      "rank": 259,
-      "percentile": 0.5962
-    },
-    "ISRG": {
-      "score": 0.003609,
-      "rank": 260,
-      "percentile": 0.5947
-    },
-    "SOLV": {
-      "score": 0.003408,
-      "rank": 261,
-      "percentile": 0.5931
-    },
-    "GRMN": {
-      "score": 0.003363,
-      "rank": 262,
-      "percentile": 0.5915
-    },
-    "KBX.DE": {
-      "score": 0.003302,
-      "rank": 263,
-      "percentile": 0.59
-    },
-    "BXP": {
-      "score": 0.003295,
-      "rank": 264,
-      "percentile": 0.5884
-    },
-    "PFG": {
-      "score": 0.003203,
-      "rank": 265,
-      "percentile": 0.5869
-    },
-    "VRSK": {
-      "score": 0.003179,
-      "rank": 266,
-      "percentile": 0.5853
-    },
-    "MS": {
-      "score": 0.003173,
-      "rank": 267,
-      "percentile": 0.5837
-    },
-    "LYV": {
-      "score": 0.003136,
-      "rank": 268,
-      "percentile": 0.5822
-    },
-    "TJX": {
-      "score": 0.003131,
-      "rank": 269,
-      "percentile": 0.5806
-    },
-    "AZN.L": {
-      "score": 0.003106,
-      "rank": 270,
-      "percentile": 0.579
-    },
-    "PAH3.DE": {
-      "score": 0.003089,
-      "rank": 271,
-      "percentile": 0.5775
-    },
-    "CPAY": {
-      "score": 0.003072,
-      "rank": 272,
-      "percentile": 0.5759
-    },
-    "IT": {
-      "score": 0.003033,
-      "rank": 273,
-      "percentile": 0.5743
-    },
-    "LHX": {
-      "score": 0.002997,
-      "rank": 274,
-      "percentile": 0.5728
-    },
-    "DVN": {
-      "score": 0.002957,
-      "rank": 275,
-      "percentile": 0.5712
-    },
-    "PYPL": {
-      "score": 0.002916,
-      "rank": 276,
-      "percentile": 0.5696
-    },
-    "EXE": {
-      "score": 0.002916,
-      "rank": 277,
-      "percentile": 0.5681
-    },
-    "LUV": {
-      "score": 0.002761,
-      "rank": 278,
-      "percentile": 0.5665
-    },
-    "ZTS": {
-      "score": 0.002732,
-      "rank": 279,
-      "percentile": 0.5649
-    },
-    "CON.DE": {
-      "score": 0.002617,
-      "rank": 280,
-      "percentile": 0.5634
-    },
-    "BG": {
-      "score": 0.002592,
-      "rank": 281,
-      "percentile": 0.5618
-    },
-    "LHA.DE": {
-      "score": 0.002545,
-      "rank": 282,
-      "percentile": 0.5603
-    },
-    "IP": {
-      "score": 0.002396,
-      "rank": 283,
-      "percentile": 0.5587
-    },
-    "OXY": {
-      "score": 0.002394,
-      "rank": 284,
-      "percentile": 0.5571
-    },
-    "BKNG": {
-      "score": 0.002376,
-      "rank": 285,
-      "percentile": 0.5556
-    },
-    "EL": {
-      "score": 0.002278,
-      "rank": 286,
-      "percentile": 0.554
-    },
-    "SRT3.DE": {
-      "score": 0.002259,
-      "rank": 287,
-      "percentile": 0.5524
-    },
-    "BP.L": {
-      "score": 0.002231,
-      "rank": 288,
-      "percentile": 0.5509
-    },
-    "RMD": {
-      "score": 0.002228,
-      "rank": 289,
-      "percentile": 0.5493
-    },
-    "VNA.DE": {
-      "score": 0.002211,
-      "rank": 290,
-      "percentile": 0.5477
-    },
-    "ADBE": {
-      "score": 0.002182,
-      "rank": 291,
-      "percentile": 0.5462
-    },
-    "CS.PA": {
-      "score": 0.002164,
-      "rank": 292,
-      "percentile": 0.5446
-    },
-    "RHM.DE": {
-      "score": 0.001987,
-      "rank": 293,
-      "percentile": 0.543
-    },
-    "HAS": {
-      "score": 0.001789,
-      "rank": 294,
-      "percentile": 0.5415
-    },
-    "NWS": {
-      "score": 0.00168,
-      "rank": 295,
-      "percentile": 0.5399
-    },
-    "VMC": {
-      "score": 0.001611,
-      "rank": 296,
-      "percentile": 0.5383
-    },
-    "EOAN.DE": {
-      "score": 0.001403,
-      "rank": 297,
-      "percentile": 0.5368
-    },
-    "LEN": {
-      "score": 0.001397,
-      "rank": 298,
-      "percentile": 0.5352
-    },
-    "NDSN": {
-      "score": 0.001313,
-      "rank": 299,
-      "percentile": 0.5336
-    },
-    "TPR": {
-      "score": 0.001236,
-      "rank": 300,
-      "percentile": 0.5321
-    },
-    "SJM": {
-      "score": 0.00117,
-      "rank": 301,
-      "percentile": 0.5305
-    },
-    "ULVR.L": {
-      "score": 0.001145,
-      "rank": 302,
-      "percentile": 0.529
-    },
-    "KR": {
-      "score": 0.001072,
-      "rank": 303,
-      "percentile": 0.5274
-    },
-    "NOC": {
-      "score": 0.001023,
-      "rank": 304,
-      "percentile": 0.5258
-    },
-    "DG.PA": {
-      "score": 0.000987,
-      "rank": 305,
-      "percentile": 0.5243
-    },
-    "FERG": {
-      "score": 0.000957,
-      "rank": 306,
-      "percentile": 0.5227
-    },
-    "DE": {
-      "score": 0.000905,
-      "rank": 307,
-      "percentile": 0.5211
-    },
-    "VICI": {
-      "score": 0.000896,
-      "rank": 308,
-      "percentile": 0.5196
-    },
-    "CCI": {
-      "score": 0.000846,
-      "rank": 309,
-      "percentile": 0.518
-    },
-    "MCO": {
-      "score": 0.000748,
-      "rank": 310,
-      "percentile": 0.5164
-    },
-    "ITW": {
-      "score": 0.00074,
-      "rank": 311,
-      "percentile": 0.5149
-    },
-    "FAST": {
-      "score": 0.000659,
-      "rank": 312,
-      "percentile": 0.5133
-    },
-    "HOT.DE": {
-      "score": 0.000602,
-      "rank": 313,
-      "percentile": 0.5117
-    },
-    "MET": {
-      "score": 0.000395,
-      "rank": 314,
-      "percentile": 0.5102
-    },
-    "PRU": {
-      "score": 0.000346,
-      "rank": 315,
-      "percentile": 0.5086
-    },
-    "KMI": {
-      "score": 0.000338,
-      "rank": 316,
-      "percentile": 0.507
-    },
-    "DOW": {
-      "score": 0.000273,
-      "rank": 317,
-      "percentile": 0.5055
-    },
-    "NWSA": {
-      "score": 0.000211,
-      "rank": 318,
-      "percentile": 0.5039
-    },
-    "NKE": {
-      "score": 0.000193,
-      "rank": 319,
-      "percentile": 0.5023
-    },
-    "SAX.DE": {
-      "score": 0.000191,
-      "rank": 320,
-      "percentile": 0.5008
-    },
-    "RAA.DE": {
-      "score": 0.00016,
-      "rank": 321,
-      "percentile": 0.4992
-    },
-    "CMG": {
-      "score": 0.000113,
-      "rank": 322,
-      "percentile": 0.4977
-    },
-    "ULTA": {
-      "score": 0.00011,
-      "rank": 323,
-      "percentile": 0.4961
-    },
-    "ADS.DE": {
-      "score": 9.3e-05,
-      "rank": 324,
-      "percentile": 0.4945
-    },
-    "WDAY": {
-      "score": 6.2e-05,
-      "rank": 325,
-      "percentile": 0.493
-    },
-    "SCHW": {
-      "score": 4.6e-05,
-      "rank": 326,
-      "percentile": 0.4914
-    },
-    "XWTS.DE": {
-      "score": -2.4e-05,
-      "rank": 327,
-      "percentile": 0.4898
-    },
-    "PHM": {
-      "score": -4e-05,
-      "rank": 328,
-      "percentile": 0.4883
-    },
-    "ROST": {
-      "score": -7.7e-05,
-      "rank": 329,
-      "percentile": 0.4867
-    },
-    "MNST": {
-      "score": -7.7e-05,
-      "rank": 330,
-      "percentile": 0.4851
-    },
-    "FRT": {
-      "score": -8.3e-05,
-      "rank": 331,
-      "percentile": 0.4836
-    },
-    "BLK": {
-      "score": -0.000127,
-      "rank": 332,
-      "percentile": 0.482
-    },
-    "SIE.DE": {
-      "score": -0.000168,
-      "rank": 333,
-      "percentile": 0.4804
-    },
-    "MRK": {
-      "score": -0.000301,
-      "rank": 334,
-      "percentile": 0.4789
-    },
-    "PEP": {
-      "score": -0.000319,
-      "rank": 335,
-      "percentile": 0.4773
-    },
-    "CRH": {
-      "score": -0.000351,
-      "rank": 336,
-      "percentile": 0.4757
-    },
-    "TSCO": {
-      "score": -0.000472,
-      "rank": 337,
-      "percentile": 0.4742
-    },
-    "KO": {
-      "score": -0.000586,
-      "rank": 338,
-      "percentile": 0.4726
-    },
-    "TDG": {
-      "score": -0.000604,
-      "rank": 339,
-      "percentile": 0.471
-    },
-    "FDS": {
-      "score": -0.000648,
-      "rank": 340,
-      "percentile": 0.4695
-    },
-    "BAX": {
-      "score": -0.000691,
-      "rank": 341,
-      "percentile": 0.4679
-    },
-    "GIS": {
-      "score": -0.000756,
-      "rank": 342,
-      "percentile": 0.4664
-    },
-    "CVS": {
-      "score": -0.000781,
-      "rank": 343,
-      "percentile": 0.4648
-    },
-    "BRO": {
-      "score": -0.000823,
-      "rank": 344,
-      "percentile": 0.4632
-    },
-    "WY": {
-      "score": -0.000826,
-      "rank": 345,
-      "percentile": 0.4617
-    },
-    "GDDY": {
-      "score": -0.000915,
-      "rank": 346,
-      "percentile": 0.4601
-    },
-    "GPN": {
-      "score": -0.000938,
-      "rank": 347,
-      "percentile": 0.4585
-    },
-    "MDLZ": {
-      "score": -0.000964,
-      "rank": 348,
-      "percentile": 0.457
-    },
-    "KMB": {
-      "score": -0.001129,
-      "rank": 349,
-      "percentile": 0.4554
-    },
-    "MDT": {
-      "score": -0.001139,
-      "rank": 350,
-      "percentile": 0.4538
-    },
-    "UNP": {
-      "score": -0.001164,
-      "rank": 351,
-      "percentile": 0.4523
-    },
-    "HLE.DE": {
-      "score": -0.001177,
-      "rank": 352,
-      "percentile": 0.4507
-    },
-    "FME.DE": {
-      "score": -0.001239,
-      "rank": 353,
-      "percentile": 0.4491
-    },
-    "ECL": {
-      "score": -0.00126,
-      "rank": 354,
-      "percentile": 0.4476
-    },
-    "DECK": {
-      "score": -0.00132,
-      "rank": 355,
-      "percentile": 0.446
-    },
-    "SAN.MC": {
-      "score": -0.001341,
-      "rank": 356,
-      "percentile": 0.4444
-    },
-    "UNH": {
-      "score": -0.001375,
-      "rank": 357,
-      "percentile": 0.4429
-    },
-    "SPY": {
-      "score": -0.001377,
-      "rank": 358,
-      "percentile": 0.4413
-    },
-    "EXV6.DE": {
-      "score": -0.001389,
-      "rank": 359,
-      "percentile": 0.4397
-    },
-    "AEP": {
-      "score": -0.001421,
-      "rank": 360,
-      "percentile": 0.4382
-    },
-    "HEI.DE": {
-      "score": -0.001489,
-      "rank": 361,
-      "percentile": 0.4366
-    },
-    "HBAN": {
-      "score": -0.001511,
-      "rank": 362,
-      "percentile": 0.4351
-    },
-    "AIR.DE": {
-      "score": -0.001604,
-      "rank": 363,
-      "percentile": 0.4335
-    },
-    "ATO": {
-      "score": -0.001605,
-      "rank": 364,
-      "percentile": 0.4319
-    },
-    "HON": {
-      "score": -0.001674,
-      "rank": 365,
-      "percentile": 0.4304
-    },
-    "AFX.DE": {
-      "score": -0.001679,
-      "rank": 366,
-      "percentile": 0.4288
-    },
-    "DTE.DE": {
-      "score": -0.001726,
-      "rank": 367,
-      "percentile": 0.4272
-    },
-    "SBUX": {
-      "score": -0.001738,
-      "rank": 368,
-      "percentile": 0.4257
-    },
-    "HNR1.DE": {
-      "score": -0.001795,
-      "rank": 369,
-      "percentile": 0.4241
-    },
-    "DOV": {
-      "score": -0.001836,
-      "rank": 370,
-      "percentile": 0.4225
-    },
-    "HIG": {
-      "score": -0.001867,
-      "rank": 371,
-      "percentile": 0.421
-    },
-    "NTRS": {
-      "score": -0.001867,
-      "rank": 372,
-      "percentile": 0.4194
-    },
-    "DHER.DE": {
-      "score": -0.00187,
-      "rank": 373,
-      "percentile": 0.4178
-    },
-    "TTWO": {
-      "score": -0.001879,
-      "rank": 374,
-      "percentile": 0.4163
-    },
-    "MO": {
-      "score": -0.001939,
-      "rank": 375,
-      "percentile": 0.4147
-    },
-    "SHEL.L": {
-      "score": -0.00198,
-      "rank": 376,
-      "percentile": 0.4131
-    },
-    "TRV": {
-      "score": -0.002023,
-      "rank": 377,
-      "percentile": 0.4116
-    },
-    "ITX.MC": {
-      "score": -0.002071,
-      "rank": 378,
-      "percentile": 0.41
-    },
-    "GWW": {
-      "score": -0.002148,
-      "rank": 379,
-      "percentile": 0.4085
-    },
-    "IDXX": {
-      "score": -0.002165,
-      "rank": 380,
-      "percentile": 0.4069
-    },
-    "ORLY": {
-      "score": -0.002171,
-      "rank": 381,
-      "percentile": 0.4053
-    },
-    "FRA.DE": {
-      "score": -0.002172,
-      "rank": 382,
-      "percentile": 0.4038
-    },
-    "PCAR": {
-      "score": -0.002181,
-      "rank": 383,
-      "percentile": 0.4022
-    },
-    "SPYI.DE": {
-      "score": -0.002221,
-      "rank": 384,
-      "percentile": 0.4006
-    },
-    "PLD": {
-      "score": -0.002251,
-      "rank": 385,
-      "percentile": 0.3991
-    },
-    "HSIC": {
-      "score": -0.002293,
-      "rank": 386,
-      "percentile": 0.3975
-    },
-    "AMGN": {
-      "score": -0.002384,
-      "rank": 387,
-      "percentile": 0.3959
-    },
-    "LULU": {
-      "score": -0.002418,
-      "rank": 388,
-      "percentile": 0.3944
-    },
-    "EVK.DE": {
-      "score": -0.00243,
-      "rank": 389,
-      "percentile": 0.3928
-    },
-    "LIN": {
-      "score": -0.002436,
-      "rank": 390,
-      "percentile": 0.3912
-    },
-    "ZBH": {
-      "score": -0.002483,
-      "rank": 391,
-      "percentile": 0.3897
-    },
-    "HST": {
-      "score": -0.002597,
-      "rank": 392,
-      "percentile": 0.3881
-    },
-    "CRM": {
-      "score": -0.002701,
-      "rank": 393,
-      "percentile": 0.3865
-    },
-    "SDF.DE": {
-      "score": -0.002774,
-      "rank": 394,
-      "percentile": 0.385
-    },
-    "CSX": {
-      "score": -0.002879,
-      "rank": 395,
-      "percentile": 0.3834
-    },
-    "INVH": {
-      "score": -0.00302,
-      "rank": 396,
-      "percentile": 0.3818
-    },
-    "EXS1.DE": {
-      "score": -0.003039,
-      "rank": 397,
-      "percentile": 0.3803
-    },
-    "SY1.DE": {
-      "score": -0.00304,
-      "rank": 398,
-      "percentile": 0.3787
-    },
-    "STT": {
-      "score": -0.003104,
-      "rank": 399,
-      "percentile": 0.3772
-    },
-    "IEX": {
-      "score": -0.003209,
-      "rank": 400,
-      "percentile": 0.3756
-    },
-    "VZ": {
-      "score": -0.003211,
-      "rank": 401,
-      "percentile": 0.374
-    },
-    "DHL.DE": {
-      "score": -0.00323,
-      "rank": 402,
-      "percentile": 0.3725
-    },
-    "BBY": {
-      "score": -0.003245,
-      "rank": 403,
-      "percentile": 0.3709
-    },
-    "OR.PA": {
-      "score": -0.003256,
-      "rank": 404,
-      "percentile": 0.3693
-    },
-    "RTX": {
-      "score": -0.003263,
-      "rank": 405,
-      "percentile": 0.3678
-    },
-    "KDP": {
-      "score": -0.003344,
-      "rank": 406,
-      "percentile": 0.3662
-    },
-    "AZO": {
-      "score": -0.00341,
-      "rank": 407,
-      "percentile": 0.3646
-    },
-    "BNY": {
-      "score": -0.003456,
-      "rank": 408,
-      "percentile": 0.3631
-    },
-    "FNTN.DE": {
-      "score": -0.003507,
-      "rank": 409,
-      "percentile": 0.3615
-    },
-    "WCH.DE": {
-      "score": -0.003511,
-      "rank": 410,
-      "percentile": 0.3599
-    },
-    "INTU": {
-      "score": -0.003573,
-      "rank": 411,
-      "percentile": 0.3584
-    },
-    "AI.PA": {
-      "score": -0.003656,
-      "rank": 412,
-      "percentile": 0.3568
-    },
-    "SNA": {
-      "score": -0.003708,
-      "rank": 413,
-      "percentile": 0.3552
-    },
-    "APD": {
-      "score": -0.003755,
-      "rank": 414,
-      "percentile": 0.3537
-    },
-    "VEEV": {
-      "score": -0.003845,
-      "rank": 415,
-      "percentile": 0.3521
-    },
-    "ELV": {
-      "score": -0.003882,
-      "rank": 416,
-      "percentile": 0.3505
-    },
-    "JNJ": {
-      "score": -0.003973,
-      "rank": 417,
-      "percentile": 0.349
-    },
-    "REG": {
-      "score": -0.004021,
-      "rank": 418,
-      "percentile": 0.3474
-    },
-    "UBSG.SW": {
-      "score": -0.004022,
-      "rank": 419,
-      "percentile": 0.3459
-    },
-    "HRL": {
-      "score": -0.004092,
-      "rank": 420,
-      "percentile": 0.3443
-    },
-    "SPG": {
-      "score": -0.004238,
-      "rank": 421,
-      "percentile": 0.3427
-    },
-    "ESS": {
-      "score": -0.004267,
-      "rank": 422,
-      "percentile": 0.3412
-    },
-    "JPM": {
-      "score": -0.004268,
-      "rank": 423,
-      "percentile": 0.3396
-    },
-    "SXR8.DE": {
-      "score": -0.004285,
-      "rank": 424,
-      "percentile": 0.338
-    },
-    "COP": {
-      "score": -0.004388,
-      "rank": 425,
-      "percentile": 0.3365
-    },
-    "WFC": {
-      "score": -0.004454,
-      "rank": 426,
-      "percentile": 0.3349
-    },
-    "TTE.PA": {
-      "score": -0.004464,
-      "rank": 427,
-      "percentile": 0.3333
-    },
-    "APA": {
-      "score": -0.004616,
-      "rank": 428,
-      "percentile": 0.3318
-    },
-    "SAP.DE": {
-      "score": -0.004773,
-      "rank": 429,
-      "percentile": 0.3302
-    },
-    "RIO.L": {
-      "score": -0.004832,
-      "rank": 430,
-      "percentile": 0.3286
-    },
-    "AIR.PA": {
-      "score": -0.004865,
-      "rank": 431,
-      "percentile": 0.3271
-    },
-    "DHI": {
-      "score": -0.004965,
-      "rank": 432,
-      "percentile": 0.3255
-    },
-    "TEG.DE": {
-      "score": -0.004966,
-      "rank": 433,
-      "percentile": 0.3239
-    },
-    "RMS.PA": {
-      "score": -0.004989,
-      "rank": 434,
-      "percentile": 0.3224
-    },
-    "EBAY": {
-      "score": -0.005154,
-      "rank": 435,
-      "percentile": 0.3208
-    },
-    "AMP": {
-      "score": -0.005177,
-      "rank": 436,
-      "percentile": 0.3192
-    },
-    "MAA": {
-      "score": -0.005199,
-      "rank": 437,
-      "percentile": 0.3177
-    },
-    "CFR.SW": {
-      "score": -0.005307,
-      "rank": 438,
-      "percentile": 0.3161
-    },
-    "UNA.AS": {
-      "score": -0.005333,
-      "rank": 439,
-      "percentile": 0.3146
-    },
-    "AAPL": {
-      "score": -0.005405,
-      "rank": 440,
-      "percentile": 0.313
-    },
-    "UBER": {
-      "score": -0.005458,
-      "rank": 441,
-      "percentile": 0.3114
-    },
-    "ALV.DE": {
-      "score": -0.005518,
-      "rank": 442,
-      "percentile": 0.3099
-    },
-    "ALGN": {
-      "score": -0.00553,
-      "rank": 443,
-      "percentile": 0.3083
-    },
-    "RCL": {
-      "score": -0.005532,
-      "rank": 444,
-      "percentile": 0.3067
-    },
-    "AXP": {
-      "score": -0.005564,
-      "rank": 445,
-      "percentile": 0.3052
-    },
-    "NSC": {
-      "score": -0.005616,
-      "rank": 446,
-      "percentile": 0.3036
-    },
-    "D": {
-      "score": -0.005657,
-      "rank": 447,
-      "percentile": 0.302
-    },
-    "L": {
-      "score": -0.005669,
-      "rank": 448,
-      "percentile": 0.3005
-    },
-    "GSK.L": {
-      "score": -0.005693,
-      "rank": 449,
-      "percentile": 0.2989
-    },
-    "CNP": {
-      "score": -0.005702,
-      "rank": 450,
-      "percentile": 0.2973
-    },
-    "MTB": {
-      "score": -0.005839,
-      "rank": 451,
-      "percentile": 0.2958
-    },
-    "JKHY": {
-      "score": -0.005841,
-      "rank": 452,
-      "percentile": 0.2942
-    },
-    "SWK": {
-      "score": -0.005919,
-      "rank": 453,
-      "percentile": 0.2926
-    },
-    "SHL.DE": {
-      "score": -0.005931,
-      "rank": 454,
-      "percentile": 0.2911
-    },
-    "KRN.DE": {
-      "score": -0.005934,
-      "rank": 455,
-      "percentile": 0.2895
-    },
-    "WST": {
-      "score": -0.00596,
-      "rank": 456,
-      "percentile": 0.2879
-    },
-    "C": {
-      "score": -0.005964,
-      "rank": 457,
-      "percentile": 0.2864
-    },
-    "CDNS": {
-      "score": -0.005975,
-      "rank": 458,
-      "percentile": 0.2848
-    },
-    "HSBA.L": {
-      "score": -0.005975,
-      "rank": 459,
-      "percentile": 0.2833
-    },
-    "RJF": {
-      "score": -0.00609,
-      "rank": 460,
-      "percentile": 0.2817
-    },
-    "CPT": {
-      "score": -0.006122,
-      "rank": 461,
-      "percentile": 0.2801
-    },
-    "CTSH": {
-      "score": -0.006145,
-      "rank": 462,
-      "percentile": 0.2786
-    },
-    "PFE": {
-      "score": -0.00628,
-      "rank": 463,
-      "percentile": 0.277
-    },
-    "NEE": {
-      "score": -0.006282,
-      "rank": 464,
-      "percentile": 0.2754
-    },
-    "SRE": {
-      "score": -0.006284,
-      "rank": 465,
-      "percentile": 0.2739
-    },
-    "FPE3.DE": {
-      "score": -0.006324,
-      "rank": 466,
-      "percentile": 0.2723
-    },
-    "WELL": {
-      "score": -0.006423,
-      "rank": 467,
-      "percentile": 0.2707
-    },
-    "BAC": {
-      "score": -0.006438,
-      "rank": 468,
-      "percentile": 0.2692
-    },
-    "MBG.DE": {
-      "score": -0.006487,
-      "rank": 469,
-      "percentile": 0.2676
-    },
-    "GPC": {
-      "score": -0.006583,
-      "rank": 470,
-      "percentile": 0.266
-    },
-    "XDW0.DE": {
-      "score": -0.006586,
-      "rank": 471,
-      "percentile": 0.2645
-    },
-    "KER.PA": {
-      "score": -0.006586,
-      "rank": 472,
-      "percentile": 0.2629
-    },
-    "AVY": {
-      "score": -0.006622,
-      "rank": 473,
-      "percentile": 0.2613
-    },
-    "FISV": {
-      "score": -0.006652,
-      "rank": 474,
-      "percentile": 0.2598
-    },
-    "SYF": {
-      "score": -0.006704,
-      "rank": 475,
-      "percentile": 0.2582
-    },
-    "INGA.AS": {
-      "score": -0.006733,
-      "rank": 476,
-      "percentile": 0.2567
-    },
-    "G1A.DE": {
-      "score": -0.006836,
-      "rank": 477,
-      "percentile": 0.2551
-    },
-    "PKG": {
-      "score": -0.006852,
-      "rank": 478,
-      "percentile": 0.2535
-    },
-    "GEHC": {
-      "score": -0.006968,
-      "rank": 479,
-      "percentile": 0.252
-    },
-    "RF": {
-      "score": -0.007,
-      "rank": 480,
-      "percentile": 0.2504
-    },
-    "KEY": {
-      "score": -0.007036,
-      "rank": 481,
-      "percentile": 0.2457
-    },
-    "USB": {
-      "score": -0.007036,
-      "rank": 481,
-      "percentile": 0.2457
-    },
-    "TFC": {
-      "score": -0.007036,
-      "rank": 481,
-      "percentile": 0.2457
-    },
-    "FITB": {
-      "score": -0.007036,
-      "rank": 481,
-      "percentile": 0.2457
-    },
-    "PNC": {
-      "score": -0.007036,
-      "rank": 481,
-      "percentile": 0.2457
-    },
-    "VMRK": {
-      "score": -0.00705,
-      "rank": 486,
-      "percentile": 0.241
-    },
-    "XDWF.DE": {
-      "score": -0.007132,
-      "rank": 487,
-      "percentile": 0.2394
-    },
-    "CVX": {
-      "score": -0.007167,
-      "rank": 488,
-      "percentile": 0.2379
-    },
-    "PNR": {
-      "score": -0.007172,
-      "rank": 489,
-      "percentile": 0.2363
-    },
-    "AMCR": {
-      "score": -0.007194,
-      "rank": 490,
-      "percentile": 0.2347
-    },
-    "RRTL.DE": {
-      "score": -0.007207,
-      "rank": 491,
-      "percentile": 0.2332
-    },
-    "BF-B": {
-      "score": -0.007345,
-      "rank": 492,
-      "percentile": 0.2316
-    },
-    "PM": {
-      "score": -0.007371,
-      "rank": 493,
-      "percentile": 0.23
-    },
-    "AFL": {
-      "score": -0.007375,
-      "rank": 494,
-      "percentile": 0.2285
-    },
-    "UDR": {
-      "score": -0.007469,
-      "rank": 495,
-      "percentile": 0.2269
-    },
-    "RWE.DE": {
-      "score": -0.007486,
-      "rank": 496,
-      "percentile": 0.2246
-    },
-    "EUNL.DE": {
-      "score": -0.007486,
-      "rank": 496,
-      "percentile": 0.2246
-    },
-    "GBF.DE": {
-      "score": -0.007528,
-      "rank": 498,
-      "percentile": 0.2222
-    },
-    "HLT": {
-      "score": -0.007688,
-      "rank": 499,
-      "percentile": 0.2207
-    },
-    "QDVF.DE": {
-      "score": -0.007706,
-      "rank": 500,
-      "percentile": 0.2191
-    },
-    "IUSP.DE": {
-      "score": -0.007743,
-      "rank": 501,
-      "percentile": 0.2175
-    },
-    "COF": {
-      "score": -0.007749,
-      "rank": 502,
-      "percentile": 0.216
-    },
-    "FE": {
-      "score": -0.007778,
-      "rank": 503,
-      "percentile": 0.2144
+      "score": 0.078851,
+      "rank": 64,
+      "percentile": 0.9028
+    },
+    "ETN": {
+      "score": 0.07848,
+      "rank": 65,
+      "percentile": 0.9012
+    },
+    "AIXA.DE": {
+      "score": 0.077694,
+      "rank": 66,
+      "percentile": 0.8997
     },
     "AMT": {
-      "score": -0.007812,
-      "rank": 504,
-      "percentile": 0.2128
+      "score": 0.077579,
+      "rank": 67,
+      "percentile": 0.8981
     },
-    "MC.PA": {
-      "score": -0.007918,
-      "rank": 505,
-      "percentile": 0.2113
+    "MRNA": {
+      "score": 0.077167,
+      "rank": 68,
+      "percentile": 0.8966
     },
-    "ALLE": {
-      "score": -0.007944,
-      "rank": 506,
-      "percentile": 0.2097
-    },
-    "MTD": {
-      "score": -0.00796,
-      "rank": 507,
-      "percentile": 0.2081
-    },
-    "GD": {
-      "score": -0.008064,
-      "rank": 508,
-      "percentile": 0.2066
-    },
-    "PEG": {
-      "score": -0.008095,
-      "rank": 509,
-      "percentile": 0.205
-    },
-    "CFG": {
-      "score": -0.008132,
-      "rank": 510,
-      "percentile": 0.2034
-    },
-    "AD.AS": {
-      "score": -0.008133,
-      "rank": 511,
-      "percentile": 0.2019
-    },
-    "LOW": {
-      "score": -0.008201,
-      "rank": 512,
-      "percentile": 0.2003
-    },
-    "ADSK": {
-      "score": -0.008238,
-      "rank": 513,
-      "percentile": 0.1987
-    },
-    "G24.DE": {
-      "score": -0.008255,
-      "rank": 514,
-      "percentile": 0.1972
-    },
-    "O": {
-      "score": -0.008303,
-      "rank": 515,
-      "percentile": 0.1956
-    },
-    "ZAL.DE": {
-      "score": -0.008311,
-      "rank": 516,
-      "percentile": 0.1941
-    },
-    "DGX": {
-      "score": -0.008314,
-      "rank": 517,
-      "percentile": 0.1925
-    },
-    "SYK": {
-      "score": -0.008315,
-      "rank": 518,
-      "percentile": 0.1909
-    },
-    "TROW": {
-      "score": -0.008332,
-      "rank": 519,
-      "percentile": 0.1894
-    },
-    "GL": {
-      "score": -0.008382,
-      "rank": 520,
-      "percentile": 0.1878
-    },
-    "XOM": {
-      "score": -0.00841,
-      "rank": 521,
-      "percentile": 0.1854
-    },
-    "CI": {
-      "score": -0.00841,
-      "rank": 521,
-      "percentile": 0.1854
-    },
-    "STZ": {
-      "score": -0.008505,
-      "rank": 523,
-      "percentile": 0.1831
-    },
-    "EXPE": {
-      "score": -0.008515,
-      "rank": 524,
-      "percentile": 0.1815
-    },
-    "PUM.DE": {
-      "score": -0.008618,
-      "rank": 525,
-      "percentile": 0.18
-    },
-    "JUN3.DE": {
-      "score": -0.00865,
-      "rank": 526,
-      "percentile": 0.1784
-    },
-    "BAS.DE": {
-      "score": -0.008719,
-      "rank": 527,
-      "percentile": 0.1768
-    },
-    "DB1.DE": {
-      "score": -0.008888,
-      "rank": 528,
-      "percentile": 0.1753
-    },
-    "BNR.DE": {
-      "score": -0.0089,
-      "rank": 529,
-      "percentile": 0.1737
-    },
-    "EFX": {
-      "score": -0.009154,
-      "rank": 530,
-      "percentile": 0.1721
-    },
-    "CASY": {
-      "score": -0.009446,
-      "rank": 531,
-      "percentile": 0.1706
-    },
-    "ABBV": {
-      "score": -0.009523,
-      "rank": 532,
-      "percentile": 0.169
-    },
-    "PPL": {
-      "score": -0.009532,
-      "rank": 533,
-      "percentile": 0.1674
-    },
-    "CTAS": {
-      "score": -0.009594,
-      "rank": 534,
-      "percentile": 0.1659
+    "CAT": {
+      "score": 0.074776,
+      "rank": 69,
+      "percentile": 0.8951
     },
     "CSGP": {
-      "score": -0.009918,
-      "rank": 535,
-      "percentile": 0.1643
+      "score": 0.074625,
+      "rank": 70,
+      "percentile": 0.8935
     },
-    "BOSS.DE": {
-      "score": -0.00994,
-      "rank": 536,
-      "percentile": 0.1628
+    "TXN": {
+      "score": 0.073201,
+      "rank": 71,
+      "percentile": 0.892
     },
-    "ERIE": {
-      "score": -0.010079,
-      "rank": 537,
-      "percentile": 0.1612
+    "KEYS": {
+      "score": 0.070888,
+      "rank": 72,
+      "percentile": 0.8904
     },
-    "ACN": {
-      "score": -0.010108,
-      "rank": 538,
-      "percentile": 0.1596
+    "NCLH": {
+      "score": 0.070191,
+      "rank": 73,
+      "percentile": 0.8889
     },
-    "MUV2.DE": {
-      "score": -0.010425,
-      "rank": 539,
-      "percentile": 0.1581
+    "GEN": {
+      "score": 0.070088,
+      "rank": 74,
+      "percentile": 0.8873
+    },
+    "ARES": {
+      "score": 0.068792,
+      "rank": 75,
+      "percentile": 0.8858
+    },
+    "FICO": {
+      "score": 0.06738,
+      "rank": 76,
+      "percentile": 0.8843
+    },
+    "KKR": {
+      "score": 0.065746,
+      "rank": 77,
+      "percentile": 0.8827
+    },
+    "CVNA": {
+      "score": 0.06542,
+      "rank": 78,
+      "percentile": 0.8812
+    },
+    "CCI": {
+      "score": 0.065055,
+      "rank": 79,
+      "percentile": 0.8796
+    },
+    "PLTR": {
+      "score": 0.064195,
+      "rank": 80,
+      "percentile": 0.8781
+    },
+    "HCA": {
+      "score": 0.063337,
+      "rank": 81,
+      "percentile": 0.8765
+    },
+    "FTNT": {
+      "score": 0.06299,
+      "rank": 82,
+      "percentile": 0.875
+    },
+    "F": {
+      "score": 0.061291,
+      "rank": 83,
+      "percentile": 0.8735
+    },
+    "CMG": {
+      "score": 0.060857,
+      "rank": 84,
+      "percentile": 0.8719
+    },
+    "JEN.DE": {
+      "score": 0.060825,
+      "rank": 85,
+      "percentile": 0.8704
+    },
+    "TMUS": {
+      "score": 0.059988,
+      "rank": 86,
+      "percentile": 0.8688
+    },
+    "IFX.DE": {
+      "score": 0.059372,
+      "rank": 87,
+      "percentile": 0.8673
+    },
+    "EL": {
+      "score": 0.057028,
+      "rank": 88,
+      "percentile": 0.8657
+    },
+    "RDC.DE": {
+      "score": 0.05654,
+      "rank": 89,
+      "percentile": 0.8642
+    },
+    "EMR": {
+      "score": 0.056303,
+      "rank": 90,
+      "percentile": 0.8627
+    },
+    "GOOGL": {
+      "score": 0.056003,
+      "rank": 91,
+      "percentile": 0.8611
+    },
+    "WYNN": {
+      "score": 0.055381,
+      "rank": 92,
+      "percentile": 0.8596
+    },
+    "CPAY": {
+      "score": 0.054782,
+      "rank": 93,
+      "percentile": 0.858
+    },
+    "UAL": {
+      "score": 0.054769,
+      "rank": 94,
+      "percentile": 0.8565
+    },
+    "DD": {
+      "score": 0.054666,
+      "rank": 95,
+      "percentile": 0.8549
+    },
+    "IBKR": {
+      "score": 0.053215,
+      "rank": 96,
+      "percentile": 0.8534
+    },
+    "BSX": {
+      "score": 0.052685,
+      "rank": 97,
+      "percentile": 0.8519
+    },
+    "SWKS": {
+      "score": 0.05262,
+      "rank": 98,
+      "percentile": 0.8503
+    },
+    "APH": {
+      "score": 0.052512,
+      "rank": 99,
+      "percentile": 0.8488
+    },
+    "FISV": {
+      "score": 0.052364,
+      "rank": 100,
+      "percentile": 0.8472
+    },
+    "ZTS": {
+      "score": 0.050516,
+      "rank": 101,
+      "percentile": 0.8457
+    },
+    "TPL": {
+      "score": 0.049234,
+      "rank": 102,
+      "percentile": 0.8441
+    },
+    "EME": {
+      "score": 0.048842,
+      "rank": 103,
+      "percentile": 0.8426
+    },
+    "TUI1.DE": {
+      "score": 0.048227,
+      "rank": 104,
+      "percentile": 0.841
+    },
+    "CRH": {
+      "score": 0.047562,
+      "rank": 105,
+      "percentile": 0.8395
+    },
+    "CRL": {
+      "score": 0.047517,
+      "rank": 106,
+      "percentile": 0.838
+    },
+    "GOOG": {
+      "score": 0.047284,
+      "rank": 107,
+      "percentile": 0.8364
+    },
+    "HONA": {
+      "score": 0.047263,
+      "rank": 108,
+      "percentile": 0.8349
+    },
+    "DLTR": {
+      "score": 0.047041,
+      "rank": 109,
+      "percentile": 0.8333
+    },
+    "LVS": {
+      "score": 0.04543,
+      "rank": 110,
+      "percentile": 0.8318
+    },
+    "ECHO": {
+      "score": 0.045321,
+      "rank": 111,
+      "percentile": 0.8302
+    },
+    "STM.DE": {
+      "score": 0.04408,
+      "rank": 112,
+      "percentile": 0.8287
+    },
+    "APO": {
+      "score": 0.043764,
+      "rank": 113,
+      "percentile": 0.8272
+    },
+    "NFLX": {
+      "score": 0.043541,
+      "rank": 114,
+      "percentile": 0.8256
+    },
+    "PFG": {
+      "score": 0.043256,
+      "rank": 115,
+      "percentile": 0.8241
+    },
+    "CPRT": {
+      "score": 0.04295,
+      "rank": 116,
+      "percentile": 0.8225
+    },
+    "ZBRA": {
+      "score": 0.042575,
+      "rank": 117,
+      "percentile": 0.821
+    },
+    "HUBB": {
+      "score": 0.042109,
+      "rank": 118,
+      "percentile": 0.8194
+    },
+    "SBAC": {
+      "score": 0.041568,
+      "rank": 119,
+      "percentile": 0.8179
+    },
+    "BAX": {
+      "score": 0.040965,
+      "rank": 120,
+      "percentile": 0.8164
     },
     "HFG.DE": {
-      "score": -0.010815,
-      "rank": 540,
-      "percentile": 0.1565
+      "score": 0.040965,
+      "rank": 121,
+      "percentile": 0.8148
     },
-    "IFF": {
-      "score": -0.010935,
-      "rank": 541,
-      "percentile": 0.1549
+    "NOW": {
+      "score": 0.040733,
+      "rank": 122,
+      "percentile": 0.8133
     },
-    "TLX.DE": {
-      "score": -0.010991,
-      "rank": 542,
-      "percentile": 0.1534
+    "ASM.AS": {
+      "score": 0.039987,
+      "rank": 123,
+      "percentile": 0.8117
     },
-    "QIA.DE": {
-      "score": -0.011431,
-      "rank": 543,
-      "percentile": 0.1518
+    "IR": {
+      "score": 0.039677,
+      "rank": 124,
+      "percentile": 0.8102
     },
-    "IBE.MC": {
-      "score": -0.01168,
-      "rank": 544,
-      "percentile": 0.1502
+    "PNR": {
+      "score": 0.039384,
+      "rank": 125,
+      "percentile": 0.8086
     },
-    "ADM": {
-      "score": -0.012068,
-      "rank": 545,
-      "percentile": 0.1487
+    "CTVA": {
+      "score": 0.038613,
+      "rank": 126,
+      "percentile": 0.8071
     },
-    "ZURN.SW": {
-      "score": -0.012384,
-      "rank": 546,
-      "percentile": 0.1471
+    "WELL": {
+      "score": 0.038389,
+      "rank": 127,
+      "percentile": 0.8056
     },
-    "EL.PA": {
-      "score": -0.01306,
-      "rank": 547,
-      "percentile": 0.1455
+    "CDNS": {
+      "score": 0.037967,
+      "rank": 128,
+      "percentile": 0.804
     },
-    "MA": {
-      "score": -0.013323,
-      "rank": 548,
-      "percentile": 0.144
+    "COO": {
+      "score": 0.037634,
+      "rank": 129,
+      "percentile": 0.8025
     },
-    "GILD": {
-      "score": -0.013431,
-      "rank": 549,
-      "percentile": 0.1424
+    "BRO": {
+      "score": 0.037494,
+      "rank": 130,
+      "percentile": 0.8009
     },
-    "MAS": {
-      "score": -0.013673,
-      "rank": 550,
-      "percentile": 0.1408
+    "VTRS": {
+      "score": 0.037352,
+      "rank": 131,
+      "percentile": 0.7994
     },
-    "ROP": {
-      "score": -0.01369,
-      "rank": 551,
-      "percentile": 0.1393
+    "LUV": {
+      "score": 0.037219,
+      "rank": 132,
+      "percentile": 0.7978
     },
-    "NVR": {
-      "score": -0.014103,
-      "rank": 552,
-      "percentile": 0.1377
+    "GE": {
+      "score": 0.036339,
+      "rank": 133,
+      "percentile": 0.7963
     },
-    "ETR": {
-      "score": -0.014124,
-      "rank": 553,
-      "percentile": 0.1362
+    "HUM": {
+      "score": 0.035934,
+      "rank": 134,
+      "percentile": 0.7948
     },
-    "AOS": {
-      "score": -0.014857,
-      "rank": 554,
-      "percentile": 0.1346
+    "LHA.DE": {
+      "score": 0.035849,
+      "rank": 135,
+      "percentile": 0.7932
+    },
+    "RCL": {
+      "score": 0.035775,
+      "rank": 136,
+      "percentile": 0.7917
+    },
+    "MSFT": {
+      "score": 0.035187,
+      "rank": 137,
+      "percentile": 0.7901
+    },
+    "AKAM": {
+      "score": 0.034545,
+      "rank": 138,
+      "percentile": 0.7886
+    },
+    "KR": {
+      "score": 0.034219,
+      "rank": 139,
+      "percentile": 0.787
+    },
+    "EQIX": {
+      "score": 0.034056,
+      "rank": 140,
+      "percentile": 0.7855
+    },
+    "DLR": {
+      "score": 0.03404,
+      "rank": 141,
+      "percentile": 0.784
+    },
+    "ABNB": {
+      "score": 0.033943,
+      "rank": 142,
+      "percentile": 0.7824
+    },
+    "RL": {
+      "score": 0.033428,
+      "rank": 143,
+      "percentile": 0.7809
+    },
+    "SLB": {
+      "score": 0.033194,
+      "rank": 144,
+      "percentile": 0.7793
+    },
+    "BAYN.DE": {
+      "score": 0.03246,
+      "rank": 145,
+      "percentile": 0.7778
+    },
+    "SHW": {
+      "score": 0.032407,
+      "rank": 146,
+      "percentile": 0.7762
+    },
+    "UTDI.DE": {
+      "score": 0.03235,
+      "rank": 147,
+      "percentile": 0.7747
+    },
+    "TEL": {
+      "score": 0.032342,
+      "rank": 148,
+      "percentile": 0.7731
+    },
+    "A": {
+      "score": 0.031722,
+      "rank": 149,
+      "percentile": 0.7716
+    },
+    "DAL": {
+      "score": 0.030534,
+      "rank": 150,
+      "percentile": 0.7701
+    },
+    "INCY": {
+      "score": 0.030531,
+      "rank": 151,
+      "percentile": 0.7685
+    },
+    "JBL": {
+      "score": 0.030223,
+      "rank": 152,
+      "percentile": 0.767
+    },
+    "TTWO": {
+      "score": 0.030222,
+      "rank": 153,
+      "percentile": 0.7654
+    },
+    "ODFL": {
+      "score": 0.030139,
+      "rank": 154,
+      "percentile": 0.7639
+    },
+    "CMI": {
+      "score": 0.030041,
+      "rank": 155,
+      "percentile": 0.7623
+    },
+    "ACN": {
+      "score": 0.029831,
+      "rank": 156,
+      "percentile": 0.7608
+    },
+    "APTV": {
+      "score": 0.029818,
+      "rank": 157,
+      "percentile": 0.7593
+    },
+    "ABT": {
+      "score": 0.02939,
+      "rank": 158,
+      "percentile": 0.7577
+    },
+    "IQV": {
+      "score": 0.028846,
+      "rank": 159,
+      "percentile": 0.7562
+    },
+    "LYB": {
+      "score": 0.028787,
+      "rank": 160,
+      "percentile": 0.7546
+    },
+    "BFSA.DE": {
+      "score": 0.028599,
+      "rank": 161,
+      "percentile": 0.7531
+    },
+    "UHS": {
+      "score": 0.028551,
+      "rank": 162,
+      "percentile": 0.7515
+    },
+    "ARE": {
+      "score": 0.028459,
+      "rank": 163,
+      "percentile": 0.75
+    },
+    "WMB": {
+      "score": 0.027444,
+      "rank": 164,
+      "percentile": 0.7485
+    },
+    "VZ": {
+      "score": 0.027089,
+      "rank": 165,
+      "percentile": 0.7469
+    },
+    "HWM": {
+      "score": 0.026835,
+      "rank": 166,
+      "percentile": 0.7454
+    },
+    "BKR": {
+      "score": 0.026733,
+      "rank": 167,
+      "percentile": 0.7438
     },
     "CLX": {
-      "score": -0.01519,
-      "rank": 555,
-      "percentile": 0.133
+      "score": 0.026556,
+      "rank": 168,
+      "percentile": 0.7423
     },
-    "WSM": {
-      "score": -0.015298,
-      "rank": 556,
-      "percentile": 0.1315
+    "LYV": {
+      "score": 0.026499,
+      "rank": 169,
+      "percentile": 0.7407
     },
-    "V": {
-      "score": -0.015517,
-      "rank": 557,
-      "percentile": 0.1299
+    "TGT": {
+      "score": 0.026336,
+      "rank": 170,
+      "percentile": 0.7392
     },
-    "PPG": {
-      "score": -0.016408,
-      "rank": 558,
-      "percentile": 0.1283
+    "QQQ": {
+      "score": 0.026299,
+      "rank": 171,
+      "percentile": 0.7377
     },
-    "OTIS": {
-      "score": -0.016598,
-      "rank": 559,
-      "percentile": 0.1268
+    "ROK": {
+      "score": 0.026274,
+      "rank": 172,
+      "percentile": 0.7361
     },
-    "TYL": {
-      "score": -0.016928,
-      "rank": 560,
-      "percentile": 0.1252
+    "ISRG": {
+      "score": 0.025597,
+      "rank": 173,
+      "percentile": 0.7346
     },
-    "BEI.DE": {
-      "score": -0.017392,
-      "rank": 561,
-      "percentile": 0.1236
+    "HAS": {
+      "score": 0.025595,
+      "rank": 174,
+      "percentile": 0.733
     },
-    "ALL": {
-      "score": -0.017924,
-      "rank": 562,
-      "percentile": 0.1221
+    "CSCO": {
+      "score": 0.025448,
+      "rank": 175,
+      "percentile": 0.7315
     },
-    "EVRG": {
-      "score": -0.018121,
-      "rank": 563,
-      "percentile": 0.1205
+    "GM": {
+      "score": 0.025265,
+      "rank": 176,
+      "percentile": 0.7299
     },
-    "BRK-B": {
-      "score": -0.018156,
-      "rank": 564,
-      "percentile": 0.1189
+    "TDG": {
+      "score": 0.024957,
+      "rank": 177,
+      "percentile": 0.7284
     },
-    "DTE": {
-      "score": -0.018457,
-      "rank": 565,
-      "percentile": 0.1174
+    "URI": {
+      "score": 0.024791,
+      "rank": 178,
+      "percentile": 0.7269
     },
-    "LLY": {
-      "score": -0.018936,
-      "rank": 566,
-      "percentile": 0.1158
+    "FDXF": {
+      "score": 0.02476,
+      "rank": 179,
+      "percentile": 0.7253
     },
-    "FTV": {
-      "score": -0.019588,
-      "rank": 567,
-      "percentile": 0.1142
+    "GPN": {
+      "score": 0.024724,
+      "rank": 180,
+      "percentile": 0.7238
     },
-    "PGR": {
-      "score": -0.019664,
-      "rank": 568,
-      "percentile": 0.1127
+    "ALLE": {
+      "score": 0.024059,
+      "rank": 181,
+      "percentile": 0.7222
     },
-    "PNW": {
-      "score": -0.019666,
-      "rank": 569,
-      "percentile": 0.1111
+    "EVD.DE": {
+      "score": 0.023737,
+      "rank": 182,
+      "percentile": 0.7207
     },
-    "LEG.DE": {
-      "score": -0.019739,
-      "rank": 570,
-      "percentile": 0.1095
+    "AT1.DE": {
+      "score": 0.023731,
+      "rank": 183,
+      "percentile": 0.7191
     },
-    "PCG": {
-      "score": -0.020564,
-      "rank": 571,
-      "percentile": 0.108
+    "1211.HK": {
+      "score": 0.023592,
+      "rank": 184,
+      "percentile": 0.7176
     },
-    "SPGI": {
-      "score": -0.020911,
-      "rank": 572,
-      "percentile": 0.1064
+    "MAS": {
+      "score": 0.0227,
+      "rank": 185,
+      "percentile": 0.716
     },
-    "PAYX": {
-      "score": -0.021384,
-      "rank": 573,
-      "percentile": 0.1049
+    "LDOS": {
+      "score": 0.022,
+      "rank": 186,
+      "percentile": 0.7145
     },
-    "AIG": {
-      "score": -0.021563,
-      "rank": 574,
-      "percentile": 0.1033
+    "SOLV": {
+      "score": 0.021937,
+      "rank": 187,
+      "percentile": 0.713
     },
-    "VRSN": {
-      "score": -0.021936,
-      "rank": 575,
-      "percentile": 0.1017
+    "XYL": {
+      "score": 0.021345,
+      "rank": 188,
+      "percentile": 0.7114
     },
-    "CL": {
-      "score": -0.022097,
-      "rank": 576,
-      "percentile": 0.1002
+    "JCI": {
+      "score": 0.021235,
+      "rank": 189,
+      "percentile": 0.7099
     },
-    "BALL": {
-      "score": -0.022259,
-      "rank": 577,
-      "percentile": 0.0986
+    "FOX": {
+      "score": 0.021061,
+      "rank": 190,
+      "percentile": 0.7083
     },
-    "OMC": {
-      "score": -0.022261,
-      "rank": 578,
-      "percentile": 0.097
+    "DHR": {
+      "score": 0.020956,
+      "rank": 191,
+      "percentile": 0.7068
     },
-    "BR": {
-      "score": -0.022398,
-      "rank": 579,
-      "percentile": 0.0955
+    "ZAL.DE": {
+      "score": 0.020773,
+      "rank": 192,
+      "percentile": 0.7052
     },
-    "HD": {
-      "score": -0.0224,
-      "rank": 580,
-      "percentile": 0.0939
+    "TXT": {
+      "score": 0.020764,
+      "rank": 193,
+      "percentile": 0.7037
     },
-    "BDX": {
-      "score": -0.022725,
-      "rank": 581,
-      "percentile": 0.0923
+    "WAB": {
+      "score": 0.020685,
+      "rank": 194,
+      "percentile": 0.7022
     },
-    "YUM": {
-      "score": -0.022884,
-      "rank": 582,
-      "percentile": 0.0908
+    "CF": {
+      "score": 0.020515,
+      "rank": 195,
+      "percentile": 0.7006
+    },
+    "DASH": {
+      "score": 0.020363,
+      "rank": 196,
+      "percentile": 0.6991
+    },
+    "TDY": {
+      "score": 0.020156,
+      "rank": 197,
+      "percentile": 0.6975
+    },
+    "FRE.DE": {
+      "score": 0.019975,
+      "rank": 198,
+      "percentile": 0.696
+    },
+    "MOS": {
+      "score": 0.019644,
+      "rank": 199,
+      "percentile": 0.6944
+    },
+    "PODD": {
+      "score": 0.019384,
+      "rank": 200,
+      "percentile": 0.6929
+    },
+    "FNTN.DE": {
+      "score": 0.019135,
+      "rank": 201,
+      "percentile": 0.6914
+    },
+    "BLK": {
+      "score": 0.019101,
+      "rank": 202,
+      "percentile": 0.6898
+    },
+    "TRMB": {
+      "score": 0.019058,
+      "rank": 203,
+      "percentile": 0.6883
+    },
+    "PYPL": {
+      "score": 0.01889,
+      "rank": 204,
+      "percentile": 0.6867
+    },
+    "DOC": {
+      "score": 0.018712,
+      "rank": 205,
+      "percentile": 0.6852
+    },
+    "LMT": {
+      "score": 0.01828,
+      "rank": 206,
+      "percentile": 0.6836
+    },
+    "BA": {
+      "score": 0.018136,
+      "rank": 207,
+      "percentile": 0.6821
+    },
+    "SYK": {
+      "score": 0.018056,
+      "rank": 208,
+      "percentile": 0.6806
+    },
+    "EQT": {
+      "score": 0.017948,
+      "rank": 209,
+      "percentile": 0.679
+    },
+    "CHRW": {
+      "score": 0.017135,
+      "rank": 210,
+      "percentile": 0.6775
+    },
+    "ZBH": {
+      "score": 0.016947,
+      "rank": 211,
+      "percentile": 0.6759
+    },
+    "UDR": {
+      "score": 0.016936,
+      "rank": 212,
+      "percentile": 0.6744
+    },
+    "SWK": {
+      "score": 0.016796,
+      "rank": 213,
+      "percentile": 0.6728
+    },
+    "BX": {
+      "score": 0.016747,
+      "rank": 214,
+      "percentile": 0.6713
+    },
+    "GXI.DE": {
+      "score": 0.016649,
+      "rank": 215,
+      "percentile": 0.6698
+    },
+    "DG": {
+      "score": 0.016638,
+      "rank": 216,
+      "percentile": 0.6682
+    },
+    "JKHY": {
+      "score": 0.0155,
+      "rank": 217,
+      "percentile": 0.6667
+    },
+    "VTR": {
+      "score": 0.015418,
+      "rank": 218,
+      "percentile": 0.6651
     },
     "MSCI": {
-      "score": -0.02343,
-      "rank": 583,
-      "percentile": 0.0892
+      "score": 0.015261,
+      "rank": 219,
+      "percentile": 0.6636
     },
-    "EG": {
-      "score": -0.024024,
-      "rank": 584,
-      "percentile": 0.0876
+    "FERG": {
+      "score": 0.014085,
+      "rank": 220,
+      "percentile": 0.662
     },
-    "STE": {
-      "score": -0.024543,
-      "rank": 585,
-      "percentile": 0.0861
+    "NDX1.DE": {
+      "score": 0.013633,
+      "rank": 221,
+      "percentile": 0.6605
     },
-    "MAR": {
-      "score": -0.024745,
-      "rank": 586,
-      "percentile": 0.0845
+    "TRGP": {
+      "score": 0.013351,
+      "rank": 222,
+      "percentile": 0.659
     },
-    "HEN3.DE": {
-      "score": -0.024965,
-      "rank": 587,
-      "percentile": 0.0822
+    "ULTA": {
+      "score": 0.011791,
+      "rank": 223,
+      "percentile": 0.6574
     },
-    "COST": {
-      "score": -0.024965,
-      "rank": 587,
-      "percentile": 0.0822
+    "REGN": {
+      "score": 0.011629,
+      "rank": 224,
+      "percentile": 0.6559
     },
-    "WMT": {
-      "score": -0.025143,
-      "rank": 589,
-      "percentile": 0.0798
+    "T": {
+      "score": 0.0116,
+      "rank": 225,
+      "percentile": 0.6543
     },
-    "KIM": {
-      "score": -0.025235,
-      "rank": 590,
-      "percentile": 0.0782
+    "CBRE": {
+      "score": 0.01118,
+      "rank": 226,
+      "percentile": 0.6528
     },
-    "PSA": {
-      "score": -0.025881,
-      "rank": 591,
-      "percentile": 0.0767
+    "PHM": {
+      "score": 0.011108,
+      "rank": 227,
+      "percentile": 0.6512
     },
-    "CINF": {
-      "score": -0.026078,
-      "rank": 592,
-      "percentile": 0.0751
+    "PRX.AS": {
+      "score": 0.01099,
+      "rank": 228,
+      "percentile": 0.6497
     },
-    "ACGL": {
-      "score": -0.026631,
-      "rank": 593,
-      "percentile": 0.0736
+    "VRTX": {
+      "score": 0.010716,
+      "rank": 229,
+      "percentile": 0.6481
     },
-    "ROL": {
-      "score": -0.02688,
-      "rank": 594,
-      "percentile": 0.072
+    "WFC": {
+      "score": 0.010416,
+      "rank": 230,
+      "percentile": 0.6466
     },
-    "ED": {
-      "score": -0.027483,
-      "rank": 595,
-      "percentile": 0.0704
+    "TKO": {
+      "score": 0.010381,
+      "rank": 231,
+      "percentile": 0.6451
     },
-    "AON": {
-      "score": -0.028222,
-      "rank": 596,
-      "percentile": 0.0689
-    },
-    "CHD": {
-      "score": -0.028377,
-      "rank": 597,
-      "percentile": 0.0673
-    },
-    "AWK": {
-      "score": -0.028438,
-      "rank": 598,
-      "percentile": 0.0657
-    },
-    "CB": {
-      "score": -0.028958,
-      "rank": 599,
-      "percentile": 0.0642
-    },
-    "COR": {
-      "score": -0.029098,
-      "rank": 600,
-      "percentile": 0.0626
+    "MDLZ": {
+      "score": 0.009921,
+      "rank": 232,
+      "percentile": 0.6435
     },
     "LNT": {
-      "score": -0.029447,
-      "rank": 601,
-      "percentile": 0.061
+      "score": 0.009353,
+      "rank": 233,
+      "percentile": 0.642
     },
-    "AIZ": {
-      "score": -0.02976,
-      "rank": 602,
-      "percentile": 0.0595
+    "LII": {
+      "score": 0.008873,
+      "rank": 234,
+      "percentile": 0.6404
     },
-    "NI": {
-      "score": -0.029979,
-      "rank": 603,
-      "percentile": 0.0579
+    "PRU": {
+      "score": 0.00845,
+      "rank": 235,
+      "percentile": 0.6389
     },
-    "UPS": {
-      "score": -0.030143,
-      "rank": 604,
-      "percentile": 0.0563
+    "FFIV": {
+      "score": 0.008413,
+      "rank": 236,
+      "percentile": 0.6373
     },
-    "EW": {
-      "score": -0.030587,
-      "rank": 605,
-      "percentile": 0.0548
+    "MET": {
+      "score": 0.008269,
+      "rank": 237,
+      "percentile": 0.6358
     },
-    "XEL": {
-      "score": -0.032113,
-      "rank": 606,
-      "percentile": 0.0532
-    },
-    "WRB": {
-      "score": -0.032553,
-      "rank": 607,
-      "percentile": 0.0516
-    },
-    "NDAQ": {
-      "score": -0.033883,
-      "rank": 608,
-      "percentile": 0.0501
-    },
-    "PG": {
-      "score": -0.034797,
-      "rank": 609,
-      "percentile": 0.0485
-    },
-    "AEE": {
-      "score": -0.035323,
-      "rank": 610,
-      "percentile": 0.0469
-    },
-    "HEIA.AS": {
-      "score": -0.036041,
-      "rank": 611,
-      "percentile": 0.0454
-    },
-    "DRI": {
-      "score": -0.03659,
-      "rank": 612,
-      "percentile": 0.0438
-    },
-    "AJG": {
-      "score": -0.037235,
-      "rank": 613,
-      "percentile": 0.0423
+    "BIIB": {
+      "score": 0.008043,
+      "rank": 238,
+      "percentile": 0.6343
     },
     "EXC": {
-      "score": -0.037635,
-      "rank": 614,
-      "percentile": 0.0407
+      "score": 0.007972,
+      "rank": 239,
+      "percentile": 0.6327
     },
-    "ICE": {
-      "score": -0.037975,
-      "rank": 615,
-      "percentile": 0.0391
+    "FTV": {
+      "score": 0.007492,
+      "rank": 240,
+      "percentile": 0.6312
     },
-    "EIX": {
-      "score": -0.038001,
-      "rank": 616,
-      "percentile": 0.0376
+    "FOXA": {
+      "score": 0.007476,
+      "rank": 241,
+      "percentile": 0.6296
     },
-    "DUK": {
-      "score": -0.038751,
-      "rank": 617,
-      "percentile": 0.036
+    "VMC": {
+      "score": 0.007449,
+      "rank": 242,
+      "percentile": 0.6281
+    },
+    "AOS": {
+      "score": 0.007132,
+      "rank": 243,
+      "percentile": 0.6265
+    },
+    "ERIE": {
+      "score": 0.006968,
+      "rank": 244,
+      "percentile": 0.625
+    },
+    "QIA.DE": {
+      "score": 0.006877,
+      "rank": 245,
+      "percentile": 0.6235
+    },
+    "ROP": {
+      "score": 0.006808,
+      "rank": 246,
+      "percentile": 0.6219
+    },
+    "HD": {
+      "score": 0.006791,
+      "rank": 247,
+      "percentile": 0.6204
+    },
+    "JBHT": {
+      "score": 0.006685,
+      "rank": 248,
+      "percentile": 0.6188
+    },
+    "FDS": {
+      "score": 0.006335,
+      "rank": 249,
+      "percentile": 0.6173
+    },
+    "ALGN": {
+      "score": 0.006138,
+      "rank": 250,
+      "percentile": 0.6157
+    },
+    "SYY": {
+      "score": 0.005992,
+      "rank": 251,
+      "percentile": 0.6142
+    },
+    "IU5C.DE": {
+      "score": 0.00597,
+      "rank": 252,
+      "percentile": 0.6127
+    },
+    "IRM": {
+      "score": 0.005415,
+      "rank": 253,
+      "percentile": 0.6111
+    },
+    "AEE": {
+      "score": 0.005129,
+      "rank": 254,
+      "percentile": 0.6096
+    },
+    "FANG": {
+      "score": 0.004994,
+      "rank": 255,
+      "percentile": 0.608
+    },
+    "AMAT": {
+      "score": 0.00477,
+      "rank": 256,
+      "percentile": 0.6065
+    },
+    "BXP": {
+      "score": 0.004605,
+      "rank": 257,
+      "percentile": 0.6049
+    },
+    "ADSK": {
+      "score": 0.004548,
+      "rank": 258,
+      "percentile": 0.6034
+    },
+    "CBOE": {
+      "score": 0.004505,
+      "rank": 259,
+      "percentile": 0.6019
+    },
+    "LHX": {
+      "score": 0.004073,
+      "rank": 260,
+      "percentile": 0.6003
+    },
+    "KMB": {
+      "score": 0.003847,
+      "rank": 261,
+      "percentile": 0.5988
+    },
+    "ATO": {
+      "score": 0.003776,
+      "rank": 262,
+      "percentile": 0.5972
+    },
+    "AFL": {
+      "score": 0.003651,
+      "rank": 263,
+      "percentile": 0.5957
+    },
+    "HII": {
+      "score": 0.003474,
+      "rank": 264,
+      "percentile": 0.5941
+    },
+    "D": {
+      "score": 0.003442,
+      "rank": 265,
+      "percentile": 0.5926
+    },
+    "LXS.DE": {
+      "score": 0.003086,
+      "rank": 266,
+      "percentile": 0.591
+    },
+    "NOVO-B.CO": {
+      "score": 0.003074,
+      "rank": 267,
+      "percentile": 0.5895
+    },
+    "NESN.SW": {
+      "score": 0.002879,
+      "rank": 268,
+      "percentile": 0.588
+    },
+    "TT": {
+      "score": 0.002753,
+      "rank": 269,
+      "percentile": 0.5864
+    },
+    "XEL": {
+      "score": 0.002574,
+      "rank": 270,
+      "percentile": 0.5849
+    },
+    "PPG": {
+      "score": 0.001899,
+      "rank": 271,
+      "percentile": 0.5833
+    },
+    "INVH": {
+      "score": 0.001698,
+      "rank": 272,
+      "percentile": 0.5818
+    },
+    "WAT": {
+      "score": 0.00162,
+      "rank": 273,
+      "percentile": 0.5802
+    },
+    "DG.PA": {
+      "score": 0.001613,
+      "rank": 274,
+      "percentile": 0.5787
+    },
+    "KDP": {
+      "score": 0.001432,
+      "rank": 275,
+      "percentile": 0.5772
+    },
+    "ITW": {
+      "score": 0.001396,
+      "rank": 276,
+      "percentile": 0.5756
+    },
+    "SW": {
+      "score": 0.001283,
+      "rank": 277,
+      "percentile": 0.5741
+    },
+    "OR.PA": {
+      "score": 0.001185,
+      "rank": 278,
+      "percentile": 0.5725
+    },
+    "EVRG": {
+      "score": 0.001154,
+      "rank": 279,
+      "percentile": 0.571
+    },
+    "VNA.DE": {
+      "score": 0.000854,
+      "rank": 280,
+      "percentile": 0.5694
+    },
+    "MPC": {
+      "score": 0.00079,
+      "rank": 281,
+      "percentile": 0.5679
+    },
+    "ETR": {
+      "score": 0.00068,
+      "rank": 282,
+      "percentile": 0.5664
+    },
+    "NI": {
+      "score": 0.00067,
+      "rank": 283,
+      "percentile": 0.5648
+    },
+    "CHD": {
+      "score": 0.000668,
+      "rank": 284,
+      "percentile": 0.5633
+    },
+    "IDXX": {
+      "score": 0.000337,
+      "rank": 285,
+      "percentile": 0.5617
+    },
+    "GEHC": {
+      "score": 0.000177,
+      "rank": 286,
+      "percentile": 0.5602
+    },
+    "TSCO": {
+      "score": 1.5e-05,
+      "rank": 287,
+      "percentile": 0.5586
+    },
+    "NEE": {
+      "score": -2.6e-05,
+      "rank": 288,
+      "percentile": 0.5571
+    },
+    "TMO": {
+      "score": -0.000161,
+      "rank": 289,
+      "percentile": 0.5556
+    },
+    "HIG": {
+      "score": -0.000291,
+      "rank": 290,
+      "percentile": 0.554
+    },
+    "GWW": {
+      "score": -0.000625,
+      "rank": 291,
+      "percentile": 0.5525
     },
     "ES": {
-      "score": -0.038856,
-      "rank": 618,
-      "percentile": 0.0344
+      "score": -0.000917,
+      "rank": 292,
+      "percentile": 0.5509
     },
-    "REL.L": {
-      "score": -0.038917,
-      "rank": 619,
-      "percentile": 0.0329
+    "MTX.DE": {
+      "score": -0.001007,
+      "rank": 293,
+      "percentile": 0.5494
     },
-    "WTW": {
-      "score": -0.039102,
-      "rank": 620,
-      "percentile": 0.0313
+    "IBM": {
+      "score": -0.001194,
+      "rank": 294,
+      "percentile": 0.5478
     },
-    "ADP": {
-      "score": -0.039889,
-      "rank": 621,
-      "percentile": 0.0297
+    "TRV": {
+      "score": -0.001275,
+      "rank": 295,
+      "percentile": 0.5463
+    },
+    "CS.PA": {
+      "score": -0.001549,
+      "rank": 296,
+      "percentile": 0.5448
+    },
+    "HRL": {
+      "score": -0.001767,
+      "rank": 297,
+      "percentile": 0.5432
+    },
+    "RMD": {
+      "score": -0.001923,
+      "rank": 298,
+      "percentile": 0.5417
+    },
+    "KHC": {
+      "score": -0.001926,
+      "rank": 299,
+      "percentile": 0.5401
+    },
+    "MMM": {
+      "score": -0.001992,
+      "rank": 300,
+      "percentile": 0.5386
+    },
+    "PNW": {
+      "score": -0.002037,
+      "rank": 301,
+      "percentile": 0.537
+    },
+    "AZN.L": {
+      "score": -0.002261,
+      "rank": 302,
+      "percentile": 0.5355
+    },
+    "BEN": {
+      "score": -0.002443,
+      "rank": 303,
+      "percentile": 0.534
+    },
+    "EFX": {
+      "score": -0.002508,
+      "rank": 304,
+      "percentile": 0.5324
+    },
+    "NKE": {
+      "score": -0.002523,
+      "rank": 305,
+      "percentile": 0.5309
+    },
+    "FE": {
+      "score": -0.002574,
+      "rank": 306,
+      "percentile": 0.5293
+    },
+    "AZO": {
+      "score": -0.002722,
+      "rank": 307,
+      "percentile": 0.5278
+    },
+    "PSA": {
+      "score": -0.003156,
+      "rank": 308,
+      "percentile": 0.5262
+    },
+    "ULVR.L": {
+      "score": -0.003629,
+      "rank": 309,
+      "percentile": 0.5247
+    },
+    "CB": {
+      "score": -0.003694,
+      "rank": 310,
+      "percentile": 0.5231
+    },
+    "MDT": {
+      "score": -0.003768,
+      "rank": 311,
+      "percentile": 0.5216
+    },
+    "MRK.DE": {
+      "score": -0.003802,
+      "rank": 312,
+      "percentile": 0.5201
+    },
+    "STE": {
+      "score": -0.003816,
+      "rank": 313,
+      "percentile": 0.5185
+    },
+    "LIN": {
+      "score": -0.004483,
+      "rank": 314,
+      "percentile": 0.517
+    },
+    "VICI": {
+      "score": -0.004521,
+      "rank": 315,
+      "percentile": 0.5154
+    },
+    "NOVN.SW": {
+      "score": -0.004718,
+      "rank": 316,
+      "percentile": 0.5139
+    },
+    "META": {
+      "score": -0.004752,
+      "rank": 317,
+      "percentile": 0.5123
+    },
+    "SPG": {
+      "score": -0.004904,
+      "rank": 318,
+      "percentile": 0.5108
+    },
+    "KO": {
+      "score": -0.005192,
+      "rank": 319,
+      "percentile": 0.5093
+    },
+    "MCO": {
+      "score": -0.005361,
+      "rank": 320,
+      "percentile": 0.5077
+    },
+    "EXPE": {
+      "score": -0.005556,
+      "rank": 321,
+      "percentile": 0.5062
+    },
+    "PLD": {
+      "score": -0.005743,
+      "rank": 322,
+      "percentile": 0.5046
+    },
+    "GDDY": {
+      "score": -0.005764,
+      "rank": 323,
+      "percentile": 0.5031
+    },
+    "FRT": {
+      "score": -0.005825,
+      "rank": 324,
+      "percentile": 0.5015
+    },
+    "CL": {
+      "score": -0.005865,
+      "rank": 325,
+      "percentile": 0.5
+    },
+    "NUE": {
+      "score": -0.006032,
+      "rank": 326,
+      "percentile": 0.4985
+    },
+    "COST": {
+      "score": -0.006282,
+      "rank": 327,
+      "percentile": 0.4969
+    },
+    "DVA": {
+      "score": -0.006295,
+      "rank": 328,
+      "percentile": 0.4954
+    },
+    "SCHW": {
+      "score": -0.006309,
+      "rank": 329,
+      "percentile": 0.4938
+    },
+    "AME": {
+      "score": -0.006482,
+      "rank": 330,
+      "percentile": 0.4923
+    },
+    "EOG": {
+      "score": -0.006716,
+      "rank": 331,
+      "percentile": 0.4907
+    },
+    "BNP.PA": {
+      "score": -0.006856,
+      "rank": 332,
+      "percentile": 0.4892
+    },
+    "NEM": {
+      "score": -0.006898,
+      "rank": 333,
+      "percentile": 0.4877
+    },
+    "AMZN": {
+      "score": -0.006932,
+      "rank": 334,
+      "percentile": 0.4861
+    },
+    "HEN3.DE": {
+      "score": -0.00697,
+      "rank": 335,
+      "percentile": 0.4846
+    },
+    "HLT": {
+      "score": -0.007027,
+      "rank": 336,
+      "percentile": 0.483
+    },
+    "NWS": {
+      "score": -0.007218,
+      "rank": 337,
+      "percentile": 0.4815
+    },
+    "ACGL": {
+      "score": -0.007382,
+      "rank": 338,
+      "percentile": 0.4799
+    },
+    "BKNG": {
+      "score": -0.007602,
+      "rank": 339,
+      "percentile": 0.4784
+    },
+    "FAST": {
+      "score": -0.007885,
+      "rank": 340,
+      "percentile": 0.4769
+    },
+    "ITX.MC": {
+      "score": -0.007901,
+      "rank": 341,
+      "percentile": 0.4753
+    },
+    "ECL": {
+      "score": -0.008077,
+      "rank": 342,
+      "percentile": 0.4738
+    },
+    "SBUX": {
+      "score": -0.008374,
+      "rank": 343,
+      "percentile": 0.4722
+    },
+    "EXE": {
+      "score": -0.008377,
+      "rank": 344,
+      "percentile": 0.4707
+    },
+    "DOW": {
+      "score": -0.008442,
+      "rank": 345,
+      "percentile": 0.4691
+    },
+    "EG": {
+      "score": -0.008447,
+      "rank": 346,
+      "percentile": 0.4676
+    },
+    "AVY": {
+      "score": -0.008799,
+      "rank": 347,
+      "percentile": 0.466
+    },
+    "SRT3.DE": {
+      "score": -0.009034,
+      "rank": 348,
+      "percentile": 0.4645
+    },
+    "BRK-B": {
+      "score": -0.009196,
+      "rank": 349,
+      "percentile": 0.463
+    },
+    "CSX": {
+      "score": -0.009261,
+      "rank": 350,
+      "percentile": 0.4614
+    },
+    "BF-B": {
+      "score": -0.00945,
+      "rank": 351,
+      "percentile": 0.4599
+    },
+    "AEP": {
+      "score": -0.009583,
+      "rank": 352,
+      "percentile": 0.4583
+    },
+    "ADS.DE": {
+      "score": -0.009851,
+      "rank": 353,
+      "percentile": 0.4568
+    },
+    "L": {
+      "score": -0.009989,
+      "rank": 354,
+      "percentile": 0.4552
+    },
+    "HBAN": {
+      "score": -0.010232,
+      "rank": 355,
+      "percentile": 0.4537
+    },
+    "SHL.DE": {
+      "score": -0.010388,
+      "rank": 356,
+      "percentile": 0.4522
+    },
+    "BMY": {
+      "score": -0.010928,
+      "rank": 357,
+      "percentile": 0.4506
+    },
+    "SAF.PA": {
+      "score": -0.011438,
+      "rank": 358,
+      "percentile": 0.4491
+    },
+    "RTX": {
+      "score": -0.012048,
+      "rank": 359,
+      "percentile": 0.4475
+    },
+    "EL.PA": {
+      "score": -0.012097,
+      "rank": 360,
+      "percentile": 0.446
+    },
+    "LOW": {
+      "score": -0.012143,
+      "rank": 361,
+      "percentile": 0.4444
+    },
+    "HAL": {
+      "score": -0.012153,
+      "rank": 362,
+      "percentile": 0.4429
+    },
+    "DTE.DE": {
+      "score": -0.012261,
+      "rank": 363,
+      "percentile": 0.4414
+    },
+    "CNP": {
+      "score": -0.01253,
+      "rank": 364,
+      "percentile": 0.4398
+    },
+    "GRMN": {
+      "score": -0.012615,
+      "rank": 365,
+      "percentile": 0.4383
+    },
+    "SAX.DE": {
+      "score": -0.012708,
+      "rank": 366,
+      "percentile": 0.4367
+    },
+    "CEG": {
+      "score": -0.012799,
+      "rank": 367,
+      "percentile": 0.4352
+    },
+    "SPY": {
+      "score": -0.01284,
+      "rank": 368,
+      "percentile": 0.4336
+    },
+    "MS": {
+      "score": -0.012851,
+      "rank": 369,
+      "percentile": 0.4321
+    },
+    "BBY": {
+      "score": -0.012919,
+      "rank": 370,
+      "percentile": 0.4306
+    },
+    "ESS": {
+      "score": -0.013162,
+      "rank": 371,
+      "percentile": 0.429
+    },
+    "MAA": {
+      "score": -0.013254,
+      "rank": 372,
+      "percentile": 0.4275
+    },
+    "VMRK": {
+      "score": -0.013571,
+      "rank": 373,
+      "percentile": 0.4259
+    },
+    "ORLY": {
+      "score": -0.013578,
+      "rank": 374,
+      "percentile": 0.4244
+    },
+    "AMGN": {
+      "score": -0.013664,
+      "rank": 375,
+      "percentile": 0.4228
+    },
+    "HAG.DE": {
+      "score": -0.014082,
+      "rank": 376,
+      "percentile": 0.4213
+    },
+    "UPS": {
+      "score": -0.014125,
+      "rank": 377,
+      "percentile": 0.4198
+    },
+    "J": {
+      "score": -0.0143,
+      "rank": 378,
+      "percentile": 0.4182
+    },
+    "CON.DE": {
+      "score": -0.014468,
+      "rank": 379,
+      "percentile": 0.4167
+    },
+    "LEG.DE": {
+      "score": -0.014498,
+      "rank": 380,
+      "percentile": 0.4151
+    },
+    "NOC": {
+      "score": -0.014535,
+      "rank": 381,
+      "percentile": 0.4136
+    },
+    "WNRG.DE": {
+      "score": -0.014788,
+      "rank": 382,
+      "percentile": 0.412
+    },
+    "CTAS": {
+      "score": -0.014945,
+      "rank": 383,
+      "percentile": 0.4105
+    },
+    "AFX.DE": {
+      "score": -0.01526,
+      "rank": 384,
+      "percentile": 0.409
     },
     "SO": {
-      "score": -0.039907,
-      "rank": 622,
-      "percentile": 0.0282
+      "score": -0.015328,
+      "rank": 385,
+      "percentile": 0.4074
     },
-    "SAN.PA": {
-      "score": -0.040529,
-      "rank": 623,
-      "percentile": 0.0266
+    "DHER.DE": {
+      "score": -0.015333,
+      "rank": 386,
+      "percentile": 0.4059
+    },
+    "MKC": {
+      "score": -0.015448,
+      "rank": 387,
+      "percentile": 0.4043
+    },
+    "EVT.DE": {
+      "score": -0.015486,
+      "rank": 388,
+      "percentile": 0.4028
+    },
+    "AIG": {
+      "score": -0.015697,
+      "rank": 389,
+      "percentile": 0.4012
+    },
+    "FRA.DE": {
+      "score": -0.015833,
+      "rank": 390,
+      "percentile": 0.3997
+    },
+    "AI.PA": {
+      "score": -0.015924,
+      "rank": 391,
+      "percentile": 0.3981
+    },
+    "HPQ": {
+      "score": -0.016336,
+      "rank": 392,
+      "percentile": 0.3966
+    },
+    "HSIC": {
+      "score": -0.016566,
+      "rank": 393,
+      "percentile": 0.3951
+    },
+    "HEI.DE": {
+      "score": -0.016578,
+      "rank": 394,
+      "percentile": 0.3935
+    },
+    "DOV": {
+      "score": -0.016604,
+      "rank": 395,
+      "percentile": 0.392
+    },
+    "NDSN": {
+      "score": -0.016912,
+      "rank": 396,
+      "percentile": 0.3904
+    },
+    "BAC": {
+      "score": -0.017075,
+      "rank": 397,
+      "percentile": 0.3889
+    },
+    "DGX": {
+      "score": -0.017211,
+      "rank": 398,
+      "percentile": 0.3873
+    },
+    "RVTY": {
+      "score": -0.017519,
+      "rank": 399,
+      "percentile": 0.3858
+    },
+    "SU.PA": {
+      "score": -0.017547,
+      "rank": 400,
+      "percentile": 0.3843
+    },
+    "TPR": {
+      "score": -0.017651,
+      "rank": 401,
+      "percentile": 0.3827
+    },
+    "LRCX": {
+      "score": -0.017779,
+      "rank": 402,
+      "percentile": 0.3812
+    },
+    "WRB": {
+      "score": -0.017889,
+      "rank": 403,
+      "percentile": 0.3796
+    },
+    "XYZ": {
+      "score": -0.017943,
+      "rank": 404,
+      "percentile": 0.3781
+    },
+    "APA": {
+      "score": -0.018102,
+      "rank": 405,
+      "percentile": 0.3765
+    },
+    "IFF": {
+      "score": -0.018267,
+      "rank": 406,
+      "percentile": 0.375
+    },
+    "EIX": {
+      "score": -0.018869,
+      "rank": 407,
+      "percentile": 0.3735
+    },
+    "ADBE": {
+      "score": -0.019063,
+      "rank": 408,
+      "percentile": 0.3719
+    },
+    "TJX": {
+      "score": -0.019082,
+      "rank": 409,
+      "percentile": 0.3704
+    },
+    "CINF": {
+      "score": -0.019095,
+      "rank": 410,
+      "percentile": 0.3688
+    },
+    "AAPL": {
+      "score": -0.019117,
+      "rank": 411,
+      "percentile": 0.3673
+    },
+    "APD": {
+      "score": -0.019249,
+      "rank": 412,
+      "percentile": 0.3657
+    },
+    "ABBV": {
+      "score": -0.019321,
+      "rank": 413,
+      "percentile": 0.3642
+    },
+    "MC.PA": {
+      "score": -0.01936,
+      "rank": 414,
+      "percentile": 0.3627
+    },
+    "PH": {
+      "score": -0.019387,
+      "rank": 415,
+      "percentile": 0.3611
+    },
+    "EW": {
+      "score": -0.01958,
+      "rank": 416,
+      "percentile": 0.3596
+    },
+    "IVZ": {
+      "score": -0.01968,
+      "rank": 417,
+      "percentile": 0.358
+    },
+    "KIM": {
+      "score": -0.019693,
+      "rank": 418,
+      "percentile": 0.3565
+    },
+    "MLM": {
+      "score": -0.020092,
+      "rank": 419,
+      "percentile": 0.3549
+    },
+    "CVX": {
+      "score": -0.02015,
+      "rank": 420,
+      "percentile": 0.3534
+    },
+    "EOAN.DE": {
+      "score": -0.020253,
+      "rank": 421,
+      "percentile": 0.3519
+    },
+    "CARR": {
+      "score": -0.020295,
+      "rank": 422,
+      "percentile": 0.3503
+    },
+    "UNA.AS": {
+      "score": -0.020407,
+      "rank": 423,
+      "percentile": 0.3488
+    },
+    "GILD": {
+      "score": -0.020657,
+      "rank": 424,
+      "percentile": 0.3472
+    },
+    "BNY": {
+      "score": -0.021032,
+      "rank": 425,
+      "percentile": 0.3457
+    },
+    "GD": {
+      "score": -0.021424,
+      "rank": 426,
+      "percentile": 0.3441
+    },
+    "DECK": {
+      "score": -0.021654,
+      "rank": 427,
+      "percentile": 0.3426
+    },
+    "LLY": {
+      "score": -0.021708,
+      "rank": 428,
+      "percentile": 0.341
+    },
+    "AMCR": {
+      "score": -0.021715,
+      "rank": 429,
+      "percentile": 0.3395
+    },
+    "HON": {
+      "score": -0.021804,
+      "rank": 430,
+      "percentile": 0.338
+    },
+    "NEM.DE": {
+      "score": -0.0219,
+      "rank": 431,
+      "percentile": 0.3364
+    },
+    "UNP": {
+      "score": -0.021986,
+      "rank": 432,
+      "percentile": 0.3349
+    },
+    "NSC": {
+      "score": -0.022064,
+      "rank": 433,
+      "percentile": 0.3333
+    },
+    "VLO": {
+      "score": -0.02208,
+      "rank": 434,
+      "percentile": 0.3318
+    },
+    "EXPD": {
+      "score": -0.022317,
+      "rank": 435,
+      "percentile": 0.3302
+    },
+    "OTIS": {
+      "score": -0.022755,
+      "rank": 436,
+      "percentile": 0.3287
+    },
+    "GS": {
+      "score": -0.022871,
+      "rank": 437,
+      "percentile": 0.3272
+    },
+    "WMT": {
+      "score": -0.022882,
+      "rank": 438,
+      "percentile": 0.3256
+    },
+    "JPM": {
+      "score": -0.023123,
+      "rank": 439,
+      "percentile": 0.3241
+    },
+    "STZ": {
+      "score": -0.023232,
+      "rank": 440,
+      "percentile": 0.3225
+    },
+    "BG": {
+      "score": -0.023478,
+      "rank": 441,
+      "percentile": 0.321
+    },
+    "PCG": {
+      "score": -0.023624,
+      "rank": 442,
+      "percentile": 0.3194
+    },
+    "P911.DE": {
+      "score": -0.024268,
+      "rank": 443,
+      "percentile": 0.3179
+    },
+    "AMP": {
+      "score": -0.024275,
+      "rank": 444,
+      "percentile": 0.3164
+    },
+    "BOSS.DE": {
+      "score": -0.024454,
+      "rank": 445,
+      "percentile": 0.3148
+    },
+    "CMCSA": {
+      "score": -0.024503,
+      "rank": 446,
+      "percentile": 0.3133
+    },
+    "ELV": {
+      "score": -0.024757,
+      "rank": 447,
+      "percentile": 0.3117
+    },
+    "XOM": {
+      "score": -0.024819,
+      "rank": 448,
+      "percentile": 0.3102
+    },
+    "TEG.DE": {
+      "score": -0.025475,
+      "rank": 449,
+      "percentile": 0.3086
+    },
+    "PNC": {
+      "score": -0.025533,
+      "rank": 450,
+      "percentile": 0.3071
+    },
+    "ED": {
+      "score": -0.025656,
+      "rank": 451,
+      "percentile": 0.3056
+    },
+    "NTRS": {
+      "score": -0.025662,
+      "rank": 452,
+      "percentile": 0.304
+    },
+    "BMW.DE": {
+      "score": -0.025723,
+      "rank": 453,
+      "percentile": 0.3025
+    },
+    "STLD": {
+      "score": -0.025733,
+      "rank": 454,
+      "percentile": 0.3009
+    },
+    "COP": {
+      "score": -0.02584,
+      "rank": 455,
+      "percentile": 0.2994
+    },
+    "KMI": {
+      "score": -0.025841,
+      "rank": 456,
+      "percentile": 0.2978
+    },
+    "MTD": {
+      "score": -0.026307,
+      "rank": 457,
+      "percentile": 0.2963
+    },
+    "GL": {
+      "score": -0.026727,
+      "rank": 458,
+      "percentile": 0.2948
+    },
+    "SPGI": {
+      "score": -0.026866,
+      "rank": 459,
+      "percentile": 0.2932
+    },
+    "REG": {
+      "score": -0.026867,
+      "rank": 460,
+      "percentile": 0.2917
+    },
+    "JNJ": {
+      "score": -0.026897,
+      "rank": 461,
+      "percentile": 0.2901
+    },
+    "G24.DE": {
+      "score": -0.026997,
+      "rank": 462,
+      "percentile": 0.2886
+    },
+    "ZURN.SW": {
+      "score": -0.027296,
+      "rank": 463,
+      "percentile": 0.287
+    },
+    "MAR": {
+      "score": -0.027467,
+      "rank": 464,
+      "percentile": 0.2855
+    },
+    "HNR1.DE": {
+      "score": -0.027534,
+      "rank": 465,
+      "percentile": 0.284
+    },
+    "AIZ": {
+      "score": -0.027566,
+      "rank": 466,
+      "percentile": 0.2824
+    },
+    "BDX": {
+      "score": -0.027862,
+      "rank": 467,
+      "percentile": 0.2809
+    },
+    "MA": {
+      "score": -0.02804,
+      "rank": 468,
+      "percentile": 0.2793
+    },
+    "ALL": {
+      "score": -0.028206,
+      "rank": 469,
+      "percentile": 0.2778
+    },
+    "IT": {
+      "score": -0.028307,
+      "rank": 470,
+      "percentile": 0.2762
+    },
+    "VRSK": {
+      "score": -0.028442,
+      "rank": 471,
+      "percentile": 0.2747
+    },
+    "MO": {
+      "score": -0.028586,
+      "rank": 472,
+      "percentile": 0.2731
+    },
+    "IEX": {
+      "score": -0.028688,
+      "rank": 473,
+      "percentile": 0.2716
+    },
+    "RAA.DE": {
+      "score": -0.028708,
+      "rank": 474,
+      "percentile": 0.2701
+    },
+    "C": {
+      "score": -0.028832,
+      "rank": 475,
+      "percentile": 0.2685
+    },
+    "NDA.DE": {
+      "score": -0.029134,
+      "rank": 476,
+      "percentile": 0.267
+    },
+    "SNA": {
+      "score": -0.029319,
+      "rank": 477,
+      "percentile": 0.2654
+    },
+    "UNH": {
+      "score": -0.029354,
+      "rank": 478,
+      "percentile": 0.2639
+    },
+    "PEG": {
+      "score": -0.030315,
+      "rank": 479,
+      "percentile": 0.2623
+    },
+    "XWTS.DE": {
+      "score": -0.030358,
+      "rank": 480,
+      "percentile": 0.2608
+    },
+    "WY": {
+      "score": -0.030683,
+      "rank": 481,
+      "percentile": 0.2593
+    },
+    "VOW3.DE": {
+      "score": -0.030737,
+      "rank": 482,
+      "percentile": 0.2577
+    },
+    "AWK": {
+      "score": -0.030992,
+      "rank": 483,
+      "percentile": 0.2562
+    },
+    "DE": {
+      "score": -0.031206,
+      "rank": 484,
+      "percentile": 0.2546
+    },
+    "IUSP.DE": {
+      "score": -0.031368,
+      "rank": 485,
+      "percentile": 0.2531
+    },
+    "RMS.PA": {
+      "score": -0.031808,
+      "rank": 486,
+      "percentile": 0.2515
+    },
+    "STLAM.MI": {
+      "score": -0.032068,
+      "rank": 487,
+      "percentile": 0.25
+    },
+    "WST": {
+      "score": -0.032169,
+      "rank": 488,
+      "percentile": 0.2485
+    },
+    "DHI": {
+      "score": -0.032191,
+      "rank": 489,
+      "percentile": 0.2469
+    },
+    "GIS": {
+      "score": -0.033083,
+      "rank": 490,
+      "percentile": 0.2454
+    },
+    "PG": {
+      "score": -0.033752,
+      "rank": 491,
+      "percentile": 0.2438
+    },
+    "SJM": {
+      "score": -0.033809,
+      "rank": 492,
+      "percentile": 0.2423
+    },
+    "WDAY": {
+      "score": -0.034226,
+      "rank": 493,
+      "percentile": 0.2407
+    },
+    "PKG": {
+      "score": -0.034371,
+      "rank": 494,
+      "percentile": 0.2392
+    },
+    "OXY": {
+      "score": -0.034568,
+      "rank": 495,
+      "percentile": 0.2377
+    },
+    "AMEM.DE": {
+      "score": -0.03469,
+      "rank": 496,
+      "percentile": 0.2361
+    },
+    "CPT": {
+      "score": -0.035159,
+      "rank": 497,
+      "percentile": 0.2346
+    },
+    "USB": {
+      "score": -0.035672,
+      "rank": 498,
+      "percentile": 0.233
+    },
+    "LEN": {
+      "score": -0.035679,
+      "rank": 499,
+      "percentile": 0.2315
+    },
+    "LULU": {
+      "score": -0.035884,
+      "rank": 500,
+      "percentile": 0.2299
+    },
+    "CFR.SW": {
+      "score": -0.035895,
+      "rank": 501,
+      "percentile": 0.2284
+    },
+    "PPL": {
+      "score": -0.036041,
+      "rank": 502,
+      "percentile": 0.2269
+    },
+    "TYL": {
+      "score": -0.036379,
+      "rank": 503,
+      "percentile": 0.2253
+    },
+    "DRI": {
+      "score": -0.036738,
+      "rank": 504,
+      "percentile": 0.2238
+    },
+    "PAYX": {
+      "score": -0.036788,
+      "rank": 505,
+      "percentile": 0.2222
+    },
+    "FPE3.DE": {
+      "score": -0.037047,
+      "rank": 506,
+      "percentile": 0.2207
+    },
+    "NWSA": {
+      "score": -0.037095,
+      "rank": 507,
+      "percentile": 0.2191
+    },
+    "PEP": {
+      "score": -0.037561,
+      "rank": 508,
+      "percentile": 0.2176
+    },
+    "PCAR": {
+      "score": -0.037594,
+      "rank": 509,
+      "percentile": 0.216
+    },
+    "MRK": {
+      "score": -0.037937,
+      "rank": 510,
+      "percentile": 0.2145
+    },
+    "RJF": {
+      "score": -0.038755,
+      "rank": 511,
+      "percentile": 0.213
+    },
+    "SY1.DE": {
+      "score": -0.038823,
+      "rank": 512,
+      "percentile": 0.2114
+    },
+    "PAH3.DE": {
+      "score": -0.039025,
+      "rank": 513,
+      "percentile": 0.2099
+    },
+    "HEIA.AS": {
+      "score": -0.039046,
+      "rank": 514,
+      "percentile": 0.2083
+    },
+    "RHM.DE": {
+      "score": -0.039315,
+      "rank": 515,
+      "percentile": 0.2068
+    },
+    "HST": {
+      "score": -0.039523,
+      "rank": 516,
+      "percentile": 0.2052
+    },
+    "MNST": {
+      "score": -0.039548,
+      "rank": 517,
+      "percentile": 0.2037
+    },
+    "CI": {
+      "score": -0.040356,
+      "rank": 518,
+      "percentile": 0.2022
+    },
+    "O": {
+      "score": -0.040705,
+      "rank": 519,
+      "percentile": 0.2006
+    },
+    "AXP": {
+      "score": -0.041136,
+      "rank": 520,
+      "percentile": 0.1991
+    },
+    "DUK": {
+      "score": -0.041194,
+      "rank": 521,
+      "percentile": 0.1975
+    },
+    "CVS": {
+      "score": -0.041296,
+      "rank": 522,
+      "percentile": 0.196
+    },
+    "PGR": {
+      "score": -0.04189,
+      "rank": 523,
+      "percentile": 0.1944
+    },
+    "FITB": {
+      "score": -0.042171,
+      "rank": 524,
+      "percentile": 0.1929
+    },
+    "UBER": {
+      "score": -0.042918,
+      "rank": 525,
+      "percentile": 0.1914
+    },
+    "GSK.L": {
+      "score": -0.042971,
+      "rank": 526,
+      "percentile": 0.1898
+    },
+    "COF": {
+      "score": -0.043082,
+      "rank": 527,
+      "percentile": 0.1883
+    },
+    "ICE": {
+      "score": -0.04318,
+      "rank": 528,
+      "percentile": 0.1867
+    },
+    "EBAY": {
+      "score": -0.043359,
+      "rank": 529,
+      "percentile": 0.1852
+    },
+    "TROW": {
+      "score": -0.04354,
+      "rank": 530,
+      "percentile": 0.1836
+    },
+    "DTE": {
+      "score": -0.043547,
+      "rank": 531,
+      "percentile": 0.1821
+    },
+    "HSY": {
+      "score": -0.043766,
+      "rank": 532,
+      "percentile": 0.1806
+    },
+    "ALV.DE": {
+      "score": -0.044267,
+      "rank": 533,
+      "percentile": 0.179
+    },
+    "ABBN.SW": {
+      "score": -0.044817,
+      "rank": 534,
+      "percentile": 0.1775
+    },
+    "OKE": {
+      "score": -0.044847,
+      "rank": 535,
+      "percentile": 0.1759
+    },
+    "IBE.MC": {
+      "score": -0.044956,
+      "rank": 536,
+      "percentile": 0.1744
     },
     "MCD": {
-      "score": -0.040883,
-      "rank": 624,
-      "percentile": 0.025
+      "score": -0.045159,
+      "rank": 537,
+      "percentile": 0.1728
     },
-    "RSG": {
-      "score": -0.041628,
-      "rank": 625,
-      "percentile": 0.0235
+    "BP.L": {
+      "score": -0.045285,
+      "rank": 538,
+      "percentile": 0.1713
+    },
+    "YUM": {
+      "score": -0.045294,
+      "rank": 539,
+      "percentile": 0.1698
+    },
+    "CBK.DE": {
+      "score": -0.045607,
+      "rank": 540,
+      "percentile": 0.1682
+    },
+    "G1A.DE": {
+      "score": -0.045857,
+      "rank": 541,
+      "percentile": 0.1667
+    },
+    "DVN": {
+      "score": -0.046066,
+      "rank": 542,
+      "percentile": 0.1651
+    },
+    "AON": {
+      "score": -0.047088,
+      "rank": 543,
+      "percentile": 0.1636
+    },
+    "SRE": {
+      "score": -0.047089,
+      "rank": 544,
+      "percentile": 0.162
+    },
+    "MTB": {
+      "score": -0.047908,
+      "rank": 545,
+      "percentile": 0.1605
+    },
+    "HLE.DE": {
+      "score": -0.048889,
+      "rank": 546,
+      "percentile": 0.159
+    },
+    "FME.DE": {
+      "score": -0.050223,
+      "rank": 547,
+      "percentile": 0.1574
+    },
+    "ENR.DE": {
+      "score": -0.050966,
+      "rank": 548,
+      "percentile": 0.1559
+    },
+    "ROST": {
+      "score": -0.051332,
+      "rank": 549,
+      "percentile": 0.1543
+    },
+    "ROL": {
+      "score": -0.051359,
+      "rank": 550,
+      "percentile": 0.1528
+    },
+    "PSX": {
+      "score": -0.051458,
+      "rank": 551,
+      "percentile": 0.1512
+    },
+    "VEEV": {
+      "score": -0.051621,
+      "rank": 552,
+      "percentile": 0.1497
+    },
+    "TFC": {
+      "score": -0.05209,
+      "rank": 553,
+      "percentile": 0.1481
+    },
+    "IP": {
+      "score": -0.052208,
+      "rank": 554,
+      "percentile": 0.1466
+    },
+    "SYF": {
+      "score": -0.052309,
+      "rank": 555,
+      "percentile": 0.1451
+    },
+    "GPC": {
+      "score": -0.053096,
+      "rank": 556,
+      "percentile": 0.1435
+    },
+    "BC8.DE": {
+      "score": -0.05343,
+      "rank": 557,
+      "percentile": 0.142
+    },
+    "RF": {
+      "score": -0.053727,
+      "rank": 558,
+      "percentile": 0.1404
+    },
+    "DB1.DE": {
+      "score": -0.054684,
+      "rank": 559,
+      "percentile": 0.1389
+    },
+    "CTSH": {
+      "score": -0.054785,
+      "rank": 560,
+      "percentile": 0.1373
+    },
+    "TLX.DE": {
+      "score": -0.054824,
+      "rank": 561,
+      "percentile": 0.1358
+    },
+    "COR": {
+      "score": -0.054873,
+      "rank": 562,
+      "percentile": 0.1343
+    },
+    "MUV2.DE": {
+      "score": -0.05575,
+      "rank": 563,
+      "percentile": 0.1327
+    },
+    "HOT.DE": {
+      "score": -0.05596,
+      "rank": 564,
+      "percentile": 0.1312
+    },
+    "SHEL.L": {
+      "score": -0.056365,
+      "rank": 565,
+      "percentile": 0.1296
+    },
+    "AD.AS": {
+      "score": -0.056646,
+      "rank": 566,
+      "percentile": 0.1281
+    },
+    "TKA.DE": {
+      "score": -0.056778,
+      "rank": 567,
+      "percentile": 0.1265
+    },
+    "KEY": {
+      "score": -0.056826,
+      "rank": 568,
+      "percentile": 0.125
+    },
+    "V": {
+      "score": -0.057534,
+      "rank": 569,
+      "percentile": 0.1235
+    },
+    "VRSN": {
+      "score": -0.057584,
+      "rank": 570,
+      "percentile": 0.1219
+    },
+    "RACE.MI": {
+      "score": -0.057898,
+      "rank": 571,
+      "percentile": 0.1204
+    },
+    "CFG": {
+      "score": -0.058406,
+      "rank": 572,
+      "percentile": 0.1188
+    },
+    "SDF.DE": {
+      "score": -0.058512,
+      "rank": 573,
+      "percentile": 0.1173
+    },
+    "ENEL.MI": {
+      "score": -0.058542,
+      "rank": 574,
+      "percentile": 0.1157
+    },
+    "HSBA.L": {
+      "score": -0.059889,
+      "rank": 575,
+      "percentile": 0.1142
+    },
+    "SIE.DE": {
+      "score": -0.060003,
+      "rank": 576,
+      "percentile": 0.1127
+    },
+    "TTE.PA": {
+      "score": -0.060538,
+      "rank": 577,
+      "percentile": 0.1111
+    },
+    "RIO.L": {
+      "score": -0.060628,
+      "rank": 578,
+      "percentile": 0.1096
     },
     "WEC": {
-      "score": -0.042833,
-      "rank": 626,
-      "percentile": 0.0219
+      "score": -0.061184,
+      "rank": 579,
+      "percentile": 0.108
     },
-    "VLTO": {
-      "score": -0.043188,
-      "rank": 627,
-      "percentile": 0.0203
+    "RSG": {
+      "score": -0.06126,
+      "rank": 580,
+      "percentile": 0.1065
     },
-    "MCK": {
-      "score": -0.044139,
-      "rank": 628,
-      "percentile": 0.0188
+    "CASY": {
+      "score": -0.062369,
+      "rank": 581,
+      "percentile": 0.1049
     },
-    "EXR": {
-      "score": -0.044549,
-      "rank": 629,
-      "percentile": 0.0172
+    "KGX.DE": {
+      "score": -0.062616,
+      "rank": 582,
+      "percentile": 0.1034
     },
-    "WM": {
-      "score": -0.044883,
-      "rank": 630,
-      "percentile": 0.0156
+    "STT": {
+      "score": -0.063003,
+      "rank": 583,
+      "percentile": 0.1019
     },
-    "CME": {
-      "score": -0.045061,
-      "rank": 631,
-      "percentile": 0.0141
-    },
-    "CAH": {
-      "score": -0.04581,
-      "rank": 632,
-      "percentile": 0.0125
-    },
-    "MSI": {
-      "score": -0.046394,
-      "rank": 633,
-      "percentile": 0.011
-    },
-    "LH": {
-      "score": -0.048946,
-      "rank": 634,
-      "percentile": 0.0094
+    "INTU": {
+      "score": -0.063221,
+      "rank": 584,
+      "percentile": 0.1003
     },
     "CMS": {
-      "score": -0.049294,
-      "rank": 635,
-      "percentile": 0.0078
+      "score": -0.063296,
+      "rank": 585,
+      "percentile": 0.0988
     },
-    "DIS": {
-      "score": -0.05211,
-      "rank": 636,
-      "percentile": 0.0063
+    "PUM.DE": {
+      "score": -0.063879,
+      "rank": 586,
+      "percentile": 0.0972
+    },
+    "KBX.DE": {
+      "score": -0.064303,
+      "rank": 587,
+      "percentile": 0.0957
+    },
+    "KER.PA": {
+      "score": -0.065741,
+      "rank": 588,
+      "percentile": 0.0941
+    },
+    "SAN.MC": {
+      "score": -0.066014,
+      "rank": 589,
+      "percentile": 0.0926
+    },
+    "ADP": {
+      "score": -0.06634,
+      "rank": 590,
+      "percentile": 0.091
+    },
+    "AIR.PA": {
+      "score": -0.066417,
+      "rank": 591,
+      "percentile": 0.0895
+    },
+    "UBSG.SW": {
+      "score": -0.067625,
+      "rank": 592,
+      "percentile": 0.088
+    },
+    "BEI.DE": {
+      "score": -0.067702,
+      "rank": 593,
+      "percentile": 0.0864
+    },
+    "DHL.DE": {
+      "score": -0.067704,
+      "rank": 594,
+      "percentile": 0.0849
+    },
+    "BAS.DE": {
+      "score": -0.0681,
+      "rank": 595,
+      "percentile": 0.0833
+    },
+    "MBG.DE": {
+      "score": -0.069047,
+      "rank": 596,
+      "percentile": 0.0818
+    },
+    "XDWT.DE": {
+      "score": -0.069294,
+      "rank": 597,
+      "percentile": 0.0802
+    },
+    "SAP.DE": {
+      "score": -0.070189,
+      "rank": 598,
+      "percentile": 0.0787
+    },
+    "QDVE.DE": {
+      "score": -0.070466,
+      "rank": 599,
+      "percentile": 0.0772
+    },
+    "TMV.DE": {
+      "score": -0.07059,
+      "rank": 600,
+      "percentile": 0.0756
+    },
+    "PFE": {
+      "score": -0.07065,
+      "rank": 601,
+      "percentile": 0.0741
+    },
+    "DBK.DE": {
+      "score": -0.070977,
+      "rank": 602,
+      "percentile": 0.0725
+    },
+    "WTW": {
+      "score": -0.070995,
+      "rank": 603,
+      "percentile": 0.071
+    },
+    "WSM": {
+      "score": -0.071003,
+      "rank": 604,
+      "percentile": 0.0694
+    },
+    "ADM": {
+      "score": -0.071102,
+      "rank": 605,
+      "percentile": 0.0679
+    },
+    "EXS1.DE": {
+      "score": -0.071585,
+      "rank": 606,
+      "percentile": 0.0664
+    },
+    "8TRA.DE": {
+      "score": -0.072072,
+      "rank": 607,
+      "percentile": 0.0648
+    },
+    "WM": {
+      "score": -0.073089,
+      "rank": 608,
+      "percentile": 0.0633
+    },
+    "EXV6.DE": {
+      "score": -0.073261,
+      "rank": 609,
+      "percentile": 0.0617
+    },
+    "XDWF.DE": {
+      "score": -0.075809,
+      "rank": 610,
+      "percentile": 0.0602
+    },
+    "DTG.DE": {
+      "score": -0.075818,
+      "rank": 611,
+      "percentile": 0.0586
+    },
+    "LH": {
+      "score": -0.076218,
+      "rank": 612,
+      "percentile": 0.0571
+    },
+    "PM": {
+      "score": -0.077056,
+      "rank": 613,
+      "percentile": 0.0556
+    },
+    "WCH.DE": {
+      "score": -0.077537,
+      "rank": 614,
+      "percentile": 0.054
+    },
+    "BALL": {
+      "score": -0.077948,
+      "rank": 615,
+      "percentile": 0.0525
+    },
+    "INGA.AS": {
+      "score": -0.079144,
+      "rank": 616,
+      "percentile": 0.0509
+    },
+    "AJG": {
+      "score": -0.079237,
+      "rank": 617,
+      "percentile": 0.0494
+    },
+    "NDAQ": {
+      "score": -0.081008,
+      "rank": 618,
+      "percentile": 0.0478
+    },
+    "KRN.DE": {
+      "score": -0.081359,
+      "rank": 619,
+      "percentile": 0.0463
+    },
+    "OMC": {
+      "score": -0.081492,
+      "rank": 620,
+      "percentile": 0.0448
+    },
+    "EVK.DE": {
+      "score": -0.082542,
+      "rank": 621,
+      "percentile": 0.0432
+    },
+    "EXR": {
+      "score": -0.082794,
+      "rank": 622,
+      "percentile": 0.0417
+    },
+    "CRM": {
+      "score": -0.083784,
+      "rank": 623,
+      "percentile": 0.0401
+    },
+    "ISP.MI": {
+      "score": -0.085126,
+      "rank": 624,
+      "percentile": 0.0386
+    },
+    "NVR": {
+      "score": -0.087218,
+      "rank": 625,
+      "percentile": 0.037
+    },
+    "SPYI.DE": {
+      "score": -0.09292,
+      "rank": 626,
+      "percentile": 0.0355
     },
     "TSN": {
-      "score": -0.052562,
-      "rank": 637,
-      "percentile": 0.0047
+      "score": -0.093615,
+      "rank": 627,
+      "percentile": 0.034
     },
-    "MRSH": {
-      "score": -0.053603,
+    "BR": {
+      "score": -0.094507,
+      "rank": 628,
+      "percentile": 0.0324
+    },
+    "BNR.DE": {
+      "score": -0.094978,
+      "rank": 629,
+      "percentile": 0.0309
+    },
+    "JUN3.DE": {
+      "score": -0.095276,
+      "rank": 630,
+      "percentile": 0.0293
+    },
+    "AIR.DE": {
+      "score": -0.095939,
+      "rank": 631,
+      "percentile": 0.0278
+    },
+    "MCK": {
+      "score": -0.096404,
+      "rank": 632,
+      "percentile": 0.0262
+    },
+    "CAH": {
+      "score": -0.097594,
+      "rank": 633,
+      "percentile": 0.0247
+    },
+    "CME": {
+      "score": -0.097952,
+      "rank": 634,
+      "percentile": 0.0231
+    },
+    "GBF.DE": {
+      "score": -0.099526,
+      "rank": 635,
+      "percentile": 0.0216
+    },
+    "RWE.DE": {
+      "score": -0.101396,
+      "rank": 636,
+      "percentile": 0.0201
+    },
+    "VLTO": {
+      "score": -0.102546,
+      "rank": 637,
+      "percentile": 0.0185
+    },
+    "SAN.PA": {
+      "score": -0.105316,
       "rank": 638,
-      "percentile": 0.0031
+      "percentile": 0.017
+    },
+    "SXR8.DE": {
+      "score": -0.106996,
+      "rank": 639,
+      "percentile": 0.0154
+    },
+    "RRTL.DE": {
+      "score": -0.107355,
+      "rank": 640,
+      "percentile": 0.0139
+    },
+    "EUNL.DE": {
+      "score": -0.107407,
+      "rank": 641,
+      "percentile": 0.0123
     },
     "DPZ": {
-      "score": -0.053792,
-      "rank": 639,
-      "percentile": 0.0016
+      "score": -0.118196,
+      "rank": 642,
+      "percentile": 0.0108
+    },
+    "MSI": {
+      "score": -0.119268,
+      "rank": 643,
+      "percentile": 0.0093
+    },
+    "REL.L": {
+      "score": -0.120505,
+      "rank": 644,
+      "percentile": 0.0077
+    },
+    "XDW0.DE": {
+      "score": -0.1277,
+      "rank": 645,
+      "percentile": 0.0062
+    },
+    "QDVF.DE": {
+      "score": -0.137527,
+      "rank": 646,
+      "percentile": 0.0046
+    },
+    "MRSH": {
+      "score": -0.139508,
+      "rank": 647,
+      "percentile": 0.0031
+    },
+    "DIS": {
+      "score": -0.139981,
+      "rank": 648,
+      "percentile": 0.0015
     }
   }
 }
